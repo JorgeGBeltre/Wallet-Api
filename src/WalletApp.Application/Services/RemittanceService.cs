@@ -1,0 +1,160 @@
+using WalletApp.Application.DTOs;
+using WalletApp.Application.Interfaces;
+using WalletApp.Domain.Entities;
+using WalletApp.Domain.Events;
+using WalletApp.Domain.Interfaces;
+
+namespace WalletApp.Application.Services;
+
+public class RemittanceService : IRemittanceService
+{
+    private readonly IWalletRepository _walletRepository;
+    private readonly ITransactionRepository _transactionRepository;
+    private readonly IOtpService _otpService;
+    private readonly IMonCashClient _monCashClient;
+    private readonly IUnitOfWork _unitOfWork;
+
+    public RemittanceService(
+        IWalletRepository walletRepository,
+        ITransactionRepository transactionRepository,
+        IOtpService otpService,
+        IMonCashClient monCashClient,
+        IUnitOfWork unitOfWork)
+    {
+        _walletRepository = walletRepository;
+        _transactionRepository = transactionRepository;
+        _otpService = otpService;
+        _monCashClient = monCashClient;
+        _unitOfWork = unitOfWork;
+    }
+
+    public Task<RemittanceRateResponse> GetExchangeRateAsync() =>
+        Task.FromResult(new RemittanceRateResponse(
+            UsdToHtgRate: 132.45m,
+            FeePercentage: 1.50m,
+            FixedFeeUsd: 1.00m));
+
+    public async Task<RemittanceResponse> SendRemittanceAsync(Guid userId, RemittanceRequest request)
+    {
+        var legacyRequest = new SendRemittanceRequest(
+            request.SourceWalletId, request.DestinationPhone, request.UsdcAmount, request.OtpCode);
+
+        var result = await SendRemittanceToHaitiAsync(userId, legacyRequest);
+
+        return new RemittanceResponse(
+            result.Success, result.RemittanceReference, result.HtgAmount,
+            result.ExchangeRate, result.RedirectUrl, result.ErrorMessage);
+    }
+
+    public async Task<IReadOnlyList<RemittanceHistoryItem>> GetHistoryAsync(Guid userId)
+    {
+        var txs = await _transactionRepository.FindAsync(
+            t => t.FromWallet != null && t.FromWallet.UserId == userId
+                 && t.MonCashReference != null);
+
+        return txs.Select(t => new RemittanceHistoryItem(
+            t.MonCashReference ?? string.Empty,
+            t.MonCashStatus ?? "PENDING",
+            t.Amount - (t.Fee ?? 0),
+            t.HtgAmount ?? 0,
+            t.ToAddress,
+            t.CreatedAt,
+            t.ConfirmedAt
+        )).ToList();
+    }
+
+    public async Task<SendRemittanceResponse> SendRemittanceToHaitiAsync(Guid userId, SendRemittanceRequest request)
+    {
+        bool isOtpValid = await _otpService.VerifyOtpAsync(userId, Domain.Enums.OtpPurpose.TransactionConfirm, request.OtpCode);
+        if (!isOtpValid)
+            return new SendRemittanceResponse(false, null, 0, 0, null, "Invalid or expired transaction OTP.");
+
+        var wallet = await _walletRepository.GetByIdAsync(request.SourceWalletId);
+        if (wallet is null || wallet.UserId != userId)
+            return new SendRemittanceResponse(false, null, 0, 0, null, "Source wallet not found.");
+
+        var rateResponse = await GetExchangeRateAsync();
+        decimal fees = (request.UsdcAmount * (rateResponse.FeePercentage / 100)) + rateResponse.FixedFeeUsd;
+        decimal totalDeductedUsdc = request.UsdcAmount + fees;
+        decimal htgAmount = request.UsdcAmount * rateResponse.UsdToHtgRate;
+
+        string orderId = "REMIT_" + Guid.NewGuid().ToString("N")[..12].ToUpper();
+        var monCashResult = await _monCashClient.CreatePaymentAsync(orderId, htgAmount);
+
+        if (!monCashResult.Success || string.IsNullOrEmpty(monCashResult.Token))
+            return new SendRemittanceResponse(false, null, 0, 0, null,
+                monCashResult.ErrorMessage ?? "Failed to initialize MonCash payment gateway.");
+
+        var dbTx = new Transaction
+        {
+            FromWalletId = wallet.Id,
+            ToAddress = request.DestinationPhone,
+            Amount = totalDeductedUsdc,
+            Fee = fees,
+            BlockchainTxHash = "0x" + Guid.NewGuid().ToString("N") + Guid.NewGuid().ToString("N"),
+            Status = Domain.Enums.TransactionStatus.Pending,
+            BlockchainNetwork = wallet.BlockchainNetwork,
+            OtpVerifiedAt = DateTime.UtcNow,
+            MonCashReference = monCashResult.Token,
+            MonCashStatus = "PENDING",
+            HtgAmount = htgAmount,
+            ExchangeRate = rateResponse.UsdToHtgRate,
+            Metadata = $"{{\"destination_phone\":\"{request.DestinationPhone}\",\"order_id\":\"{orderId}\",\"fees_usdc\":{fees}}}"
+        };
+
+        dbTx.RaiseDomainEvent(TransactionCompletedDomainEvent.Create(dbTx.Id, userId, dbTx.Amount, dbTx.BlockchainNetwork, dbTx.BlockchainTxHash));
+
+        await _transactionRepository.AddAsync(dbTx);
+        await _unitOfWork.SaveChangesAsync();
+
+        return new SendRemittanceResponse(
+            Success: true,
+            RemittanceReference: monCashResult.Token,
+            HtgAmount: htgAmount,
+            ExchangeRate: rateResponse.UsdToHtgRate,
+            RedirectUrl: monCashResult.RedirectUrl,
+            ErrorMessage: null);
+    }
+
+    public async Task<RemittanceStatusResponse?> GetRemittanceStatusAsync(string reference)
+    {
+        var txs = await _transactionRepository.FindAsync(t => t.MonCashReference == reference);
+        var tx = txs.FirstOrDefault();
+        if (tx is null) return null;
+
+        return new RemittanceStatusResponse(
+            Reference: tx.MonCashReference ?? "",
+            Status: tx.MonCashStatus ?? "PENDING",
+            UsdcAmount: tx.Amount - (tx.Fee ?? 0),
+            HtgAmount: tx.HtgAmount ?? 0,
+            DestinationPhone: tx.ToAddress,
+            CreatedAt: tx.CreatedAt,
+            ConfirmedAt: tx.ConfirmedAt);
+    }
+
+    public async Task<bool> ProcessMonCashWebhookAsync(string orderId, string transactionId, string status)
+    {
+        var txs = await _transactionRepository.FindAsync(
+            t => t.Metadata != null && t.Metadata.Contains(orderId));
+        var tx = txs.FirstOrDefault();
+        if (tx is null) return false;
+
+        if (status.Equals("SUCCESS", StringComparison.OrdinalIgnoreCase) ||
+            status.Equals("successful", StringComparison.OrdinalIgnoreCase))
+        {
+            tx.MonCashStatus = "SUCCESSFUL";
+            tx.Status = Domain.Enums.TransactionStatus.Confirmed;
+            tx.ConfirmedAt = DateTime.UtcNow;
+            tx.Confirmations = 1;
+        }
+        else
+        {
+            tx.MonCashStatus = "FAILED";
+            tx.Status = Domain.Enums.TransactionStatus.Failed;
+        }
+
+        _transactionRepository.Update(tx);
+        await _unitOfWork.SaveChangesAsync();
+        return true;
+    }
+}

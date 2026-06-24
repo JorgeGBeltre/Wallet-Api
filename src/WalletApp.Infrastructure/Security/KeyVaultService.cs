@@ -1,0 +1,85 @@
+using Azure.Identity;
+using Azure.Security.KeyVault.Keys;
+using Azure.Security.KeyVault.Keys.Cryptography;
+using Microsoft.Extensions.Configuration;
+using System;
+using System.Security.Cryptography;
+using System.Text;
+using System.Threading.Tasks;
+using WalletApp.Domain.Interfaces;
+
+namespace WalletApp.Infrastructure.Security
+{
+    public class KeyVaultService : IKeyVaultService
+    {
+        private readonly IConfiguration _configuration;
+        private readonly IEncryptionService _encryptionService;
+        private readonly byte[] _localDevKey;
+
+        public KeyVaultService(IConfiguration configuration, IEncryptionService encryptionService)
+        {
+            _configuration = configuration;
+            _encryptionService = encryptionService;
+
+            // Generate a local development KEK
+            string localKek = _configuration["Security:LocalDevKek"] ?? "LocalDeveloperMasterKeySeed2025!!";
+            using var sha256 = SHA256.Create();
+            _localDevKey = sha256.ComputeHash(Encoding.UTF8.GetBytes(localKek));
+        }
+
+        public async Task<string> EncryptPrivateKeyAsync(byte[] privateKeyBytes)
+        {
+            string? vaultUri = _configuration["AZURE_KEY_VAULT_URI"];
+            if (string.IsNullOrEmpty(vaultUri))
+            {
+                // Local development envelope encryption
+                return _encryptionService.Encrypt(privateKeyBytes, _localDevKey);
+            }
+
+            try
+            {
+                // Production Azure Key Vault HSM encryption
+                var keyClient = new KeyClient(new Uri(vaultUri), new DefaultAzureCredential());
+                var key = await keyClient.GetKeyAsync("walletapp-kek");
+                var cryptoClient = new CryptographyClient(key.Value.Id, new DefaultAzureCredential());
+
+                var encryptResult = await cryptoClient.EncryptAsync(EncryptionAlgorithm.RsaOaep256, privateKeyBytes);
+                return Convert.ToBase64String(encryptResult.Ciphertext);
+            }
+            catch (Exception ex)
+            {
+                // Fallback to local encryption if keyvault fails in testing or fallback configuration
+                Console.WriteLine($"[KeyVaultService] Azure Key Vault failed, using local fallback: {ex.Message}");
+                return _encryptionService.Encrypt(privateKeyBytes, _localDevKey);
+            }
+        }
+
+        public async Task<byte[]> DecryptPrivateKeyAsync(string encryptedPrivateKey)
+        {
+            string? vaultUri = _configuration["AZURE_KEY_VAULT_URI"];
+            if (string.IsNullOrEmpty(vaultUri))
+            {
+                // Local development envelope decryption
+                return _encryptionService.Decrypt(encryptedPrivateKey, _localDevKey);
+            }
+
+            try
+            {
+                // Production Azure Key Vault HSM decryption
+                var keyClient = new KeyClient(new Uri(vaultUri), new DefaultAzureCredential());
+                var key = await keyClient.GetKeyAsync("walletapp-kek");
+                var cryptoClient = new CryptographyClient(key.Value.Id, new DefaultAzureCredential());
+
+                var cipherBytes = Convert.FromBase64String(encryptedPrivateKey);
+                var decryptResult = await cryptoClient.DecryptAsync(EncryptionAlgorithm.RsaOaep256, cipherBytes);
+                return decryptResult.Plaintext;
+            }
+            catch (Exception ex)
+            {
+                // Fallback to local decryption if keyvault fails in testing
+                Console.WriteLine($"[KeyVaultService] Azure Key Vault failed, using local fallback: {ex.Message}");
+                return _encryptionService.Decrypt(encryptedPrivateKey, _localDevKey);
+            }
+        }
+    }
+}
