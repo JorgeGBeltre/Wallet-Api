@@ -1,0 +1,17 @@
+C:\Users\Jorge\Desktop\Wallet-App\WalletApp.Application\bin\Release\net10.0\WalletApp.Application.deps.json
+C:\Users\Jorge\Desktop\Wallet-App\WalletApp.Application\bin\Release\net10.0\WalletApp.Application.dll
+C:\Users\Jorge\Desktop\Wallet-App\WalletApp.Application\bin\Release\net10.0\WalletApp.Application.pdb
+C:\Users\Jorge\Desktop\Wallet-App\WalletApp.Application\bin\Release\net10.0\WalletApp.Domain.dll
+C:\Users\Jorge\Desktop\Wallet-App\WalletApp.Application\bin\Release\net10.0\WalletApp.Shared.dll
+C:\Users\Jorge\Desktop\Wallet-App\WalletApp.Application\bin\Release\net10.0\WalletApp.Domain.pdb
+C:\Users\Jorge\Desktop\Wallet-App\WalletApp.Application\bin\Release\net10.0\WalletApp.Shared.pdb
+C:\Users\Jorge\Desktop\Wallet-App\WalletApp.Application\obj\Release\net10.0\WalletApp.Application.csproj.AssemblyReference.cache
+C:\Users\Jorge\Desktop\Wallet-App\WalletApp.Application\obj\Release\net10.0\WalletApp.Application.GeneratedMSBuildEditorConfig.editorconfig
+C:\Users\Jorge\Desktop\Wallet-App\WalletApp.Application\obj\Release\net10.0\WalletApp.Application.AssemblyInfoInputs.cache
+C:\Users\Jorge\Desktop\Wallet-App\WalletApp.Application\obj\Release\net10.0\WalletApp.Application.AssemblyInfo.cs
+C:\Users\Jorge\Desktop\Wallet-App\WalletApp.Application\obj\Release\net10.0\WalletApp.Application.csproj.CoreCompileInputs.cache
+C:\Users\Jorge\Desktop\Wallet-App\WalletApp.Application\obj\Release\net10.0\WalletAp.19D0AD0D.Up2Date
+C:\Users\Jorge\Desktop\Wallet-App\WalletApp.Application\obj\Release\net10.0\WalletApp.Application.dll
+C:\Users\Jorge\Desktop\Wallet-App\WalletApp.Application\obj\Release\net10.0\refint\WalletApp.Application.dll
+C:\Users\Jorge\Desktop\Wallet-App\WalletApp.Application\obj\Release\net10.0\WalletApp.Application.pdb
+C:\Users\Jorge\Desktop\Wallet-App\WalletApp.Application\obj\Release\net10.0\ref\WalletApp.Application.dll

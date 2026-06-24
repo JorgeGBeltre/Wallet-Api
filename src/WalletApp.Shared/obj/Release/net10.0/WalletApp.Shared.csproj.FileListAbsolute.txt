@@ -1,0 +1,11 @@
+C:\Users\Jorge\Desktop\Wallet-App\WalletApp.Shared\bin\Release\net10.0\WalletApp.Shared.deps.json
+C:\Users\Jorge\Desktop\Wallet-App\WalletApp.Shared\bin\Release\net10.0\WalletApp.Shared.dll
+C:\Users\Jorge\Desktop\Wallet-App\WalletApp.Shared\bin\Release\net10.0\WalletApp.Shared.pdb
+C:\Users\Jorge\Desktop\Wallet-App\WalletApp.Shared\obj\Release\net10.0\WalletApp.Shared.GeneratedMSBuildEditorConfig.editorconfig
+C:\Users\Jorge\Desktop\Wallet-App\WalletApp.Shared\obj\Release\net10.0\WalletApp.Shared.AssemblyInfoInputs.cache
+C:\Users\Jorge\Desktop\Wallet-App\WalletApp.Shared\obj\Release\net10.0\WalletApp.Shared.AssemblyInfo.cs
+C:\Users\Jorge\Desktop\Wallet-App\WalletApp.Shared\obj\Release\net10.0\WalletApp.Shared.csproj.CoreCompileInputs.cache
+C:\Users\Jorge\Desktop\Wallet-App\WalletApp.Shared\obj\Release\net10.0\WalletApp.Shared.dll
+C:\Users\Jorge\Desktop\Wallet-App\WalletApp.Shared\obj\Release\net10.0\refint\WalletApp.Shared.dll
+C:\Users\Jorge\Desktop\Wallet-App\WalletApp.Shared\obj\Release\net10.0\WalletApp.Shared.pdb
+C:\Users\Jorge\Desktop\Wallet-App\WalletApp.Shared\obj\Release\net10.0\ref\WalletApp.Shared.dll

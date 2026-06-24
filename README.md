@@ -1,0 +1,468 @@
+# WalletApp API - A digital wallet and remittance platform
+
+[![.NET 10](https://img.shields.io/badge/.NET-10.0-blueviolet?style=for-the-badge&logo=dotnet)](https://dotnet.microsoft.com/)
+[![Clean Architecture](https://img.shields.io/badge/Clean-Architecture-blue?style=for-the-badge)](https://blog.cleancoder.com/uncle-bob/2012/08/13/the-clean-architecture.html)
+[![Solana Devnet](https://img.shields.io/badge/Solana-Devnet-green?style=for-the-badge&logo=solana)](https://solana.com/)
+[![PayPal Integration](https://img.shields.io/badge/PayPal-Integration-blue?style=for-the-badge&logo=paypal)](https://developer.paypal.com/)
+[![MonCash Payouts](https://img.shields.io/badge/MonCash-Payouts-red?style=for-the-badge)](https://www.moncashbutton.digicelgroup.com/)
+[![License](https://img.shields.io/badge/license-MIT-green?style=for-the-badge)](LICENSE)
+
+---
+
+**WalletApp API** is a robust, production-ready backend built on **.NET 10** implementing **Clean Architecture**, **Domain-Driven Design (DDD)**, and **CQRS (Command Query Responsibility Segregation)** principles. It powers a comprehensive digital wallet ecosystem, offering secure user authentication, automatic multi-currency HD wallet derivation (Ethereum, Bitcoin, Solana), Solana blockchain integration, remittance payouts to Haiti (via MonCash), PayPal checkout integrations, encrypted credit card storage, and audit logging.
+
+---
+
+## Table of Contents
+
+- [Architecture & Design Principles](#architecture--design-principles)
+  - [Clean Architecture Layers](#clean-architecture-layers)
+  - [Domain-Driven Design (DDD)](#domain-driven-design-ddd)
+  - [CQRS with MediatR](#cqrs-with-mediatr)
+  - [Result Pattern & Error Handling](#result-pattern--error-handling)
+- [Key Features](#key-features)
+- [Project Structure](#project-structure)
+- [Detailed Workflows (Step-by-Step)](#detailed-workflows-step-by-step)
+  - [1. User Registration & Activation Flow](#1-user-registration--activation-flow)
+  - [2. Multi-Currency HD Wallet Derivation](#2-multi-currency-hd-wallet-derivation)
+  - [3. Sending Crypto on Solana (Devnet)](#3-sending-crypto-on-solana-devnet)
+  - [4. Remittance & MonCash Integration](#4-remittance--moncash-integration)
+  - [5. PayPal Checkout Flow](#5-paypal-checkout-flow)
+- [API Endpoints Reference](#api-endpoints-reference)
+- [Security & Cryptography](#security--cryptography)
+  - [Argon2 Password Hashing](#argon2-password-hashing)
+  - [AES-GCM Card Encryption](#aes-gcm-card-encryption)
+  - [Key Vault Integration](#key-vault-integration)
+  - [Domain Event Outbox Pattern](#domain-event-outbox-pattern)
+- [Getting Started](#getting-started)
+  - [Prerequisites](#prerequisites)
+  - [Configuration](#configuration)
+  - [Running the Application](#running-the-application)
+- [Observability](#observability)
+  - [Structured Logging with Serilog](#structured-logging-with-serilog)
+  - [OpenTelemetry Traces & Metrics](#opentelemetry-traces--metrics)
+  - [Health Checks](#health-checks)
+- [Testing Suite](#testing-suite)
+  - [Unit Testing](#unit-testing)
+  - [Integration Testing with Testcontainers](#integration-testing-with-testcontainers)
+- [License](#license)
+- [Contact](#contact)
+- [Support](#support)
+
+---
+
+## Architecture & Design Principles
+
+```
+                              ┌─────────────────────────────────┐
+                              │           Presentation          │
+                              │         (WalletApp.API)         │
+                              └────────────────┬────────────────┘
+                                               │
+                                               ▼
+                              ┌─────────────────────────────────┐
+                              │           Application           │
+                              │     (CQRS, Handlers, DTOs)      │
+                              └───────┬─────────────────┬───────┘
+                                      │                 │
+                                      ▼                 ▼
+             ┌─────────────────────────────────┐ ┌──────────────┴──────────────────┐
+             │              Domain             │ │          Infrastructure         │
+             │   (Entities, Value Objects)     │ │   (EF Core, Solana, Key Vault)  │
+             └─────────────────────────────────┘ └─────────────────────────────────┘
+```
+
+The system is decoupled using Clean Architecture, ensuring that core business rules remain independent of UI, databases, frameworks, or external APIs.
+
+### Clean Architecture Layers
+
+1. **Domain Layer (`WalletApp.Domain`)**: The core entity models (`User`, `Wallet`, `Transaction`, `Card`, `OtpCode`, `UserSession`, `AuditLog`), domain exceptions, custom value objects, and domain events. It declares repository interfaces (`IUserRepository`, `IWalletRepository`, etc.) but has zero external dependencies.
+2. **Application Layer (`WalletApp.Application`)**: Core use cases mapped as CQRS command and query models. It leverages **FluentValidation** for input validation pipelines, **MediatR** for event and command handling, and maps transactions and operations into clean DTO structures.
+3. **Infrastructure Layer (`WalletApp.Infrastructure`)**: Integrations with databases and external services. Houses the EF Core `AppDbContext` (PostgreSQL), Solana blockchain services (`Solnet`), PayPal/MonCash gateway integrations, and mock cryptographic key-stores.
+4. **Security Layer (`WalletApp.Security`)**: Security implementations including Argon2 password hashing, AES-GCM encryption services, JWT tokens, and OTP generation.
+5. **Shared Layer (`WalletApp.Shared`)**: Contains common types shared across all layers, such as the unified `Result` monad for functional error handling.
+
+### Domain-Driven Design (DDD)
+
+- **Aggregate Roots & Entities**: Core entities derive from a base `Entity` type tracking unique `Guid` keys and domain events.
+- **Domain Events**: Handlers trigger domain events like `UserRegisteredDomainEvent`, `WalletCreatedDomainEvent`, and `TransactionCompletedDomainEvent` to defer side-effects asynchronously.
+- **Outbox-Lite Pattern**: Domain events are gathered from tracked entities inside `AppDbContext.SaveChangesAsync()` and dispatched to MediatR handlers immediately after database transactions succeed.
+
+### CQRS with MediatR
+
+Reads and writes are separated using CQRS. Operations are isolated into atomic commands (e.g., `RegisterUserCommand`, `SendCryptoCommand`) or queries (e.g., `GetWalletBalanceQuery`). This guarantees high maintainability and avoids bloating service interfaces.
+
+### Result Pattern & Error Handling
+
+To avoid slow and messy exception-throwing flows for expected business validation failures (e.g., *OTP expired*, *insufficient funds*), we return a monadic `Result` or `Result<T>` wrapper.
+```csharp
+public class Result {
+    public bool IsSuccess { get; }
+    public bool IsFailure => !IsSuccess;
+    public Error Error { get; }
+}
+```
+
+---
+
+## Key Features
+
+- **Robust User Authentication**: Registration, email activation via OTP codes, secure login with Argon2, JWT token handling (short-lived access tokens, long-lived refresh tokens), secure logouts, and password resets.
+- **BIP39/BIP44 HD Wallets**: Automatic generation of EVM, Bitcoin, and Solana wallet keys derived from a single English mnemonic seed on user registration.
+- **Solana Blockchain Service**: Live balance checks and secure transaction broadcasts on Solana Devnet, complete with gas/fee calculation and memory clearing.
+- **Haiti Remittances Engine**: Cross-border remittance from USDC wallets directly to Haitian phone numbers using **MonCash** payout API, tracking transactions from Pending to Success/Failure via webhooks.
+- **PayPal Payment integration**: Multi-currency checkout order generation and instant captures to load fiat/USDC balances.
+- **KYC Verification Pipeline**: Identity verification tracking (Sumsub/Veriff integrations) with webhook callbacks to transition status (`PENDING` -> `APPROVED` / `REJECTED`).
+- **Encrypted Card Storage**: Sensitive credit card numbers and CVVs are encrypted at rest using AES-256-GCM. Nonces and authentication tags are appended dynamically to secure details.
+
+---
+
+## Project Structure
+
+```
+WalletApp.slnx
+├── src/
+│   ├── WalletApp.API             # ASP.NET Core Web API, controllers, and middlewares
+│   ├── WalletApp.Application      # CQRS commands/queries, handlers, validation pipelines, and DTOs
+│   ├── WalletApp.Domain           # Entities, enums, value objects, and repository interfaces
+│   ├── WalletApp.Infrastructure   # EF Core, PostgreSQL mappings, Solana Client, PayPal & MonCash Clients
+│   ├── WalletApp.Security         # Argon2id service, AES-GCM encryption, OTP generation, and JWT generator
+│   └── WalletApp.Shared           # Result Pattern primitives
+└── tests/
+    ├── WalletApp.UnitTests        # Unit tests using xUnit, Moq, and FluentAssertions
+    └── WalletApp.IntegrationTests # Integration tests using Testcontainers (PostgreSQL) and WebApplicationFactory
+```
+
+---
+
+## Detailed Workflows (Step-by-Step)
+
+### 1. User Registration & Activation Flow
+
+```mermaid
+sequenceDiagram
+    actor User
+    participant API as WalletApp.API
+    participant Handler as RegisterUserCommandHandler
+    participant DB as PostgreSQL Database
+    participant OTP as OtpService
+
+    User->>API: POST /api/auth/register
+    API->>Handler: Send RegisterUserCommand
+    Handler->>Handler: Validate Email, FullName, Password
+    Handler->>Handler: Generate salt & hash password (Argon2id)
+    Handler->>DB: Insert new User (IsActive = false)
+    Handler->>Handler: Derive HD wallets (EVM, BTC, SOL)
+    Handler->>DB: Save derived wallets (Encrypted private keys)
+    Handler->>OTP: Generate Activation OTP
+    OTP-->>Handler: Return OTP (Console simulated code)
+    Handler-->>API: Return RegisterUserResponse
+    API-->>User: 200 OK (Activation OTP sent)
+
+    User->>API: POST /api/auth/activate (Email, OTP code)
+    API->>DB: Retrieve User and verify OTP code
+    DB-->>API: Code verified successfully
+    API->>DB: Update User (IsActive = true)
+    API->>API: Generate Access Token (JWT) & Refresh Token
+    API->>DB: Register UserSession (Refresh token hash)
+    API-->>User: Return AuthResponse (Access + Refresh tokens)
+```
+
+### 2. Multi-Currency HD Wallet Derivation
+
+On user registration, `IWalletService.CreateHdWalletsForUserAsync` runs:
+1. Generates a secure, 12-word BIP39 mnemonic.
+2. Derives seed bytes and creates a master key via `NBitcoin`.
+3. Derives three independent blockchain wallets:
+   - **Ethereum (Sepolia)**: Derivation path `m/44'/60'/0'/0/0`.
+   - **Bitcoin (Testnet)**: Derivation path `m/44'/0'/0'/0/0` (Segwit).
+   - **Solana (Devnet)**: Derivation path `m/44'/501'/0'/0'` via `Solnet`.
+4. Cryptographic private keys are encrypted via the Key Vault abstraction, and stored alongside their public keys in the `Wallets` table.
+
+### 3. Sending Crypto on Solana (Devnet)
+
+When an authorized user executes a crypto send request:
+```mermaid
+graph TD
+    A[User requests SendCrypto] --> B[Verify Transaction OTP code]
+    B -- Invalid --> C[Return Error: Invalid OTP]
+    B -- Valid --> D[Fetch user's Solana Wallet from DB]
+    D --> E[Decrypt Private Key via IKeyVaultService]
+    E --> F[Connect to Solana Devnet RPC node]
+    F --> G[Fetch recent Blockhash]
+    G --> H[Build transfer instruction & sign transaction]
+    H --> I[Broadcast signed transaction to Solana network]
+    I --> J[Save transaction details with TX Hash to PostgreSQL]
+    J --> K[Dispatch TransactionCompletedDomainEvent]
+    K --> L[Zero-out decrypted private key memory bytes]
+    L --> M[Return Transaction Hash to User]
+```
+
+### 4. Remittance & MonCash Integration
+
+Remittances bridge a user's digital balance directly to mobile wallets in Haiti via Digicel's **MonCash** payout API:
+1. **Initiation**: User calls `remittance/send` passing the source wallet ID, target Haitian phone number, and USDC amount.
+2. **Fee Calculation**: Calculates a standard fee (1.50% of amount + $1.00 flat USD fee) and converts USD to HTG at a static exchange rate (132.45 HTG/USD).
+3. **Gateway Registration**: Calls `MonCashClient.CreatePaymentAsync` to initialize a payment request. The client secures a payout token and redirects the payment.
+4. **Local Audit**: A transaction is saved in the local DB with a status of `PENDING` along with the MonCash reference token.
+5. **Webhook Completion**: Once completed, MonCash hits the public endpoint `/api/remittance/webhook/moncash`. This updates the database, transitioning the transaction status to `SUCCESSFUL` (or `FAILED` if aborted).
+
+### 5. PayPal Checkout Flow
+
+```mermaid
+sequenceDiagram
+    actor Client
+    participant API as WalletApp.API
+    participant PP as PayPalService
+    participant PP_API as PayPal API (Sandbox/Live)
+
+    Client->>API: POST /api/paypal/create-order
+    API->>PP: CreateOrderAsync(Amount, Currency, RedirectUrls)
+    PP->>PP_API: POST /v2/checkout/orders (Bearer OAuth Access Token)
+    PP_API-->>PP: Order ID & Approve Redirect URL
+    PP-->>API: Return OrderId & ApprovalUrl
+    API-->>Client: Return 200 OK + Redirect URL
+    Note over Client: User logs in and approves transaction on PayPal UI
+    Client->>API: POST /api/paypal/capture-order (OrderId)
+    API->>PP: CaptureOrderAsync(OrderId)
+    PP->>PP_API: POST /v2/checkout/orders/{id}/capture
+    PP_API-->>PP: Capture Result (Status = COMPLETED)
+    PP-->>API: Return Capture Success
+    API-->>Client: 200 OK (Wallet Funded)
+```
+
+---
+
+## API Endpoints Reference
+
+All routes are prefixed with `/api/`. Endpoints are protected via JWT authorization headers (`Authorization: Bearer <token>`) unless marked as public.
+
+### Authentication Endpoint (`/api/auth`)
+
+| Method | Route | Description | Authentication |
+| :--- | :--- | :--- | :--- |
+| **POST** | `auth/register` | Registers a new user and generates HD wallets. | Public |
+| **POST** | `auth/activate` | Activates account using the activation OTP code. | Public |
+| **POST** | `auth/login` | Validates credentials and returns JWT Access & Refresh tokens. | Public |
+| **POST** | `auth/forgot-password` | Requests a password reset OTP code. | Public |
+| **POST** | `auth/reset-password` | Resets password using the recovery OTP code. | Public |
+| **POST** | `auth/refresh` | Refreshes expired access tokens using a valid refresh token. | Public |
+| **POST** | `auth/logout` | Revokes the current session and invalidates tokens. | Authorized |
+
+### Wallet Endpoints (`/api/wallet`)
+
+| Method | Route | Description | Authentication |
+| :--- | :--- | :--- | :--- |
+| **GET** | `wallet` | Retrieves all derived wallets (BTC, EVM, SOL) for the user. | Authorized |
+| **GET** | `wallet/balance` | Fetches live network balances (including Solana Devnet). | Authorized |
+| **POST** | `wallet/send` | Signs and broadcasts a transaction to the network. | Authorized |
+
+### Remittance Endpoints (`/api/remittance`)
+
+| Method | Route | Description | Authentication |
+| :--- | :--- | :--- | :--- |
+| **POST** | `remittance/send` | Triggers a MonCash remittance to a Haitian phone number. | Authorized |
+| **GET** | `remittance/history` | Fetches user's historical remittance transfers. | Authorized |
+| **POST** | `remittance/webhook/moncash` | Public callback to update transaction state. | Public |
+
+### KYC Endpoints (`/api/kyc`)
+
+| Method | Route | Description | Authentication |
+| :--- | :--- | :--- | :--- |
+| **GET** | `kyc/status` | Retrieves current KYC verification status. | Authorized |
+| **POST** | `kyc/submit` | Submits verification payload. Sets status to PENDING. | Authorized |
+| **POST** | `kyc/webhook` | Provider webhook endpoint. Updates user status. | Public |
+
+### Card Endpoints (`/api/cards`)
+
+| Method | Route | Description | Authentication |
+| :--- | :--- | :--- | :--- |
+| **GET** | `cards` | Lists user's linked cards (CVV and Numbers decrypted in transit). | Authorized |
+| **POST** | `cards` | Saves credit card details encrypted at rest using AES-GCM. | Authorized |
+| **DELETE** | `cards/{cardId}` | Deletes card from system. | Authorized |
+
+### PayPal Endpoints (`/api/paypal`)
+
+| Method | Route | Description | Authentication |
+| :--- | :--- | :--- | :--- |
+| **POST** | `paypal/create-order` | Generates a checkout order and returns the approval URL. | Authorized |
+| **POST** | `paypal/capture-order` | Captures order funds once approved on PayPal. | Authorized |
+| **POST** | `paypal/webhook` | Listens to order status notifications. | Public |
+
+---
+
+## Security & Cryptography
+
+This platform relies on strong security designs implemented inside the `WalletApp.Security` project:
+
+### Argon2 Password Hashing
+
+Passwords are never stored in plain text. Hashing is performed using **Argon2id** (via native libraries), generating unique 16-byte random salts. Iteration bounds, memory costs, and parallel lanes are configured to protect credentials from GPU-accelerated brute-force attacks.
+
+### AES-GCM Card Encryption
+
+Credit cards stored in the `Cards` table are protected under 256-bit AES-GCM. 
+- Encryption derives a random 12-byte initialization vector (Nonce).
+- It produces ciphertext and a 16-byte Authentication Tag to protect against tampered payloads.
+- The stored payload is structured as follows:
+  ```
+  [Nonce (12 Bytes)] + [Auth Tag (16 Bytes)] + [CipherText (Variable)]
+  ```
+- Stored as a Base64 string in the database and decrypted on-demand in the Application layer before delivery.
+
+### Key Vault Integration
+
+Database encryption keys and master seed secrets are kept safe behind the `IKeyVaultService` wrapper. In production configurations, this interface binds to cloud managers like **Azure Key Vault** or **AWS KMS**. For local testing, a fallback key provider uses encrypted app configurations.
+
+### Domain Event Outbox Pattern
+
+To protect against distributed commit failures, aggregate roots queue events locally. Inside `AppDbContext.SaveChangesAsync`, EF Core:
+1. Gathers pending domain events.
+2. Persists entities within a local transaction.
+3. Dispatches events asynchronously via MediatR publishers. If database commits fail, no events are sent, guaranteeing eventual consistency.
+
+---
+
+## Getting Started
+
+### Prerequisites
+
+- [.NET 10 SDK](https://dotnet.microsoft.com/download)
+- [PostgreSQL](https://www.postgresql.org/) (port `5432` default)
+- *Optional*: [Docker Desktop](https://www.docker.com/) (to run containerized integration tests)
+
+### Configuration
+
+Application configuration options live in `src/WalletApp.API/appsettings.json`:
+
+```json
+{
+  "ConnectionStrings": {
+    "DefaultConnection": "Host=localhost;Database=WalletDb;Username=postgres;Password=yourpassword"
+  },
+  "JwtSettings": {
+    "SecretKey": "super-secret-key-at-least-32-characters-long",
+    "Issuer": "WalletAppAPI",
+    "Audience": "WalletAppClient"
+  },
+  "Encryption": {
+    "CardKey": "32-byte-hex-string-for-aes-256-gcm-key"
+  },
+  "MonCash": {
+    "ClientId": "sandbox-client-id",
+    "ClientSecret": "sandbox-client-secret",
+    "Mode": "sandbox"
+  },
+  "PayPal": {
+    "ClientId": "sandbox-paypal-id",
+    "ClientSecret": "sandbox-paypal-secret",
+    "IsSandbox": "true"
+  }
+}
+```
+
+> [!WARNING]
+> The configured secrets and tokens in source control are for local development. Replace these values with secrets fetched from Environment Variables or secure Key Vault vaults in production deployment environments.
+
+### Running the Application
+
+1. **Restore and Build**:
+   ```bash
+   dotnet restore
+   dotnet build
+   ```
+
+2. **Execute Database Migrations**:
+   Run from the repository root:
+   ```bash
+   dotnet ef database update --project src/WalletApp.Infrastructure --startup-project src/WalletApp.API
+   ```
+
+3. **Start the API Server**:
+   ```bash
+   dotnet run --project src/WalletApp.API
+   ```
+
+The server binds by default to:
+- HTTPS: `https://localhost:7210`
+- HTTP: `http://localhost:5280`
+
+---
+
+## Observability
+
+The API incorporates standard diagnostic capabilities:
+
+### Structured Logging with Serilog
+
+Standard logs are routed through **Serilog**. In `Program.cs`, the host is configured to inject metadata:
+- **Correlation ID**: Traces a single user request across all database transactions, command dispatches, and third-party API queries.
+- **Diagnostics enrichment**: Logs contain thread IDs, machine details, and response durations.
+- Logs are rendered on the Console and written as daily rolling logs under `src/WalletApp.API/logs/walletapp-*.txt`.
+
+### OpenTelemetry Traces & Metrics
+
+Using **OpenTelemetry**, the application publishes telemetry instrumentation:
+- **Traces**: Logs query duration for EF Core operations and ASP.NET Core HTTP requests.
+- **Metrics**: Captures request execution counts, failed logs, and resource states.
+- Traces and metrics are printed to the console output stream (configured for OpenTelemetry Collectors).
+
+### Health Checks
+
+A readiness probe monitoring database connectivity is configured at:
+- **Route**: `GET /health`
+- **Output**: Returns `Healthy` (200 OK) if the PostgreSQL database is reachable. Otherwise returns `Unhealthy` (503 Service Unavailable).
+
+---
+
+## Testing Suite
+
+The project has robust unit and integration testing pipelines located in the `tests/` directory:
+
+```bash
+# Execute the entire test suite
+dotnet test
+
+# Execute Unit Tests specifically
+dotnet test tests/WalletApp.UnitTests
+
+# Execute Integration Tests specifically
+dotnet test tests/WalletApp.IntegrationTests
+```
+
+### Unit Testing
+
+- **Project**: [WalletApp.UnitTests](file:///c:/Users/Jorge/Desktop/Wallet-App/WalletApp_API/tests/WalletApp.UnitTests)
+- **Frameworks**: `xUnit`, `Moq`, `FluentAssertions`
+- **Focus**: Validates command handlers, validators (`RegisterUserCommandValidator`), domain entities, and core application services without database constraints.
+
+### Integration Testing with Testcontainers
+
+- **Project**: [WalletApp.IntegrationTests](file:///c:/Users/Jorge/Desktop/Wallet-App/WalletApp_API/tests/WalletApp.IntegrationTests)
+- **Frameworks**: `xUnit`, `Microsoft.AspNetCore.Mvc.Testing`, `Testcontainers`
+- **Focus**: Exercises full API controller routes (`AuthControllerTests`) using an in-memory `WebApplicationFactory`. Spin-up dependencies inside clean dockerized PostgreSQL instances using **Testcontainers** during execution.
+
+---
+
+## License
+
+Licensed under the **MIT License**. See [LICENSE](LICENSE) for details.
+
+---
+
+## Contact
+
+Author: **Jorge Gaspar Beltre Rivera**  
+Project: **WalletApp API - Digital Wallet & Remittance Platform**
+
+[![GitHub](https://img.shields.io/badge/GitHub-181717?style=for-the-badge&logo=github&logoColor=white)](https://github.com/JorgeGBeltre)
+[![LinkedIn](https://img.shields.io/badge/LinkedIn-0A66C2?style=for-the-badge&logo=linkedin&logoColor=white)](https://www.linkedin.com/in/jorge-gaspar-beltre-rivera/)
+[![Email](https://img.shields.io/badge/Email-EA4335?style=for-the-badge&logo=gmail&logoColor=white)](mailto:Jorgegaspar3021@gmail.com)
+
+---
+
+## Support
+
+This project is developed independently. If you'd like to support continued development, testing, and new integrations, feel free to contribute:
+
+[![Buy Me a Coffee](https://img.shields.io/badge/Buy_Me_a_Coffee-FFDD00?style=for-the-badge&logo=buy-me-a-coffee&logoColor=black)](https://www.paypal.com/donate/?hosted_button_id=2VLA8BWT967LU)
