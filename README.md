@@ -46,6 +46,7 @@
   - [Unit Testing](#unit-testing)
   - [Integration Testing with Testcontainers](#integration-testing-with-testcontainers)
 - [License](#license)
+- [Changelog](#changelog)
 - [Contact](#contact)
 - [Support](#support)
 
@@ -447,6 +448,49 @@ dotnet test tests/WalletApp.IntegrationTests
 ## License
 
 Licensed under the **MIT License**. See [LICENSE](LICENSE) for details.
+
+---
+
+## Changelog
+
+**Operations — Health Checks**
+- Added Solana RPC readiness probe (`IsHealthyAsync` on `ISolanaBlockchainService`) and a custom `SolanaRpcHealthCheck`.
+- Added a custom `RedisHealthCheck` (wired only when `ConnectionStrings:RedisConnection` is configured).
+- Exposed `/health/live` (liveness, no dependency checks) and `/health/ready` (all `ready`-tagged dependencies: PostgreSQL, Redis, Solana RPC).
+
+**Blockchain — RPC Resilience**
+- Applied the standard resilience pipeline (retry + circuit breaker + timeout) via `Microsoft.Extensions.Http.Resilience` to the PayPal, MonCash and Bitcoin HTTP clients.
+
+**Configuration Security**
+- Added `ProductionConfigValidator` that fails fast at startup when running in Production with placeholder/default secrets (card key, webhook secrets, default DB password, placeholder Ethereum RPC key).
+
+**Testing**
+- Added `WebhookSignatureValidatorTests` (valid/`sha256=`-prefixed/tampered/missing signatures, fail-closed when secret missing).
+- Added `OtpServiceTests` (no active OTP, correct code marks used, wrong code increments attempts, brute-force limit rejects even the correct code).
+
+
+**Blockchain — Transaction Reliability**
+- Added on-chain transaction confirmation checking method `GetTransactionConfirmationsAsync(txHash)` in Solana, Ethereum, and Bitcoin blockchain services.
+- Created `TransactionConfirmationProcessor` background service to periodically check on-chain confirmations of pending transactions, transition their status to Confirmed or Failed, update confirmation counts, and set their confirmation timestamps.
+- Updated `WalletService` to save transaction outputs with Status = `Pending` and Confirmations = `0` initially to let the background processor check them on-chain.
+- Added comprehensive unit tests for `TransactionConfirmationProcessor` covering all success, failure, and timeout scenarios.
+
+### Blockchain layer 
+
+**Blockchain — Network Management**
+- Added multi-network abstraction supporting Devnet, Testnet and Mainnet.
+- Added startup validation that blocks the app from running in Production when the network is not set to `mainnet`.
+
+**Blockchain — Ethereum Support**
+- Integrated Nethereum for EVM interactions.
+- Implemented `GET /api/wallet/eth/balance` and `POST /api/wallet/eth/send` endpoints.
+- Configured RPC provider (Infura/Alchemy) via `appsettings`.
+
+**Blockchain — Bitcoin Support**
+- Integrated NBitcoin for BTC interactions.
+- Implemented `GET /api/wallet/btc/balance` and `POST /api/wallet/btc/send` endpoints.
+- Configured blockchain provider via `appsettings`.
+
 
 ---
 

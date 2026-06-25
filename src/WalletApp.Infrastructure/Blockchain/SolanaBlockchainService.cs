@@ -1,5 +1,7 @@
 using System;
+using System.Linq;
 using System.Threading.Tasks;
+using Microsoft.Extensions.Options;
 using Solnet.Rpc;
 using Solnet.Rpc.Builders;
 using Solnet.Wallet;
@@ -11,10 +13,24 @@ namespace WalletApp.Infrastructure.Blockchain
     {
         private readonly IRpcClient _rpcClient;
 
-        public SolanaBlockchainService()
+        public SolanaBlockchainService(IOptions<BlockchainOptions> options)
         {
-            // Using DevNet for server-side operations per plan
-            _rpcClient = ClientFactory.GetClient(Cluster.DevNet);
+            if (options == null) throw new ArgumentNullException(nameof(options));
+            var solanaOpts = options.Value.Solana;
+
+            if (!string.IsNullOrWhiteSpace(solanaOpts.RpcUrl))
+            {
+                _rpcClient = ClientFactory.GetClient(solanaOpts.RpcUrl);
+            }
+            else
+            {
+                var cluster = solanaOpts.Network.Equals("Mainnet", StringComparison.OrdinalIgnoreCase)
+                    ? Cluster.MainNet
+                    : (solanaOpts.Network.Equals("Testnet", StringComparison.OrdinalIgnoreCase)
+                        ? Cluster.TestNet
+                        : Cluster.DevNet);
+                _rpcClient = ClientFactory.GetClient(cluster);
+            }
         }
 
         public async Task<decimal> GetBalanceAsync(string publicKey)
@@ -56,6 +72,55 @@ namespace WalletApp.Infrastructure.Blockchain
             }
 
             return txResult.Result; // This is the transaction hash (signature)
+        }
+
+        public async Task<bool> IsHealthyAsync()
+        {
+            try
+            {
+                var result = await _rpcClient.GetHealthAsync();
+                return result.WasSuccessful &&
+                       string.Equals(result.Result, "ok", StringComparison.OrdinalIgnoreCase);
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        public async Task<(int Confirmations, bool IsConfirmed, bool IsFailed)> GetTransactionConfirmationsAsync(string txHash)
+        {
+            if (string.IsNullOrWhiteSpace(txHash))
+                return (0, false, false);
+
+            try
+            {
+                var result = await _rpcClient.GetSignatureStatusesAsync(new System.Collections.Generic.List<string> { txHash }, searchTransactionHistory: true);
+                if (result.WasSuccessful && result.Result?.Value != null && result.Result.Value.Count > 0)
+                {
+                    var status = result.Result.Value[0];
+                    if (status != null)
+                    {
+                        if (status.Error != null)
+                        {
+                            return (0, false, true); // Transaction failed
+                        }
+
+                        int confirmations = (int)(status.Confirmations ?? 0);
+                        bool isConfirmed = status.ConfirmationStatus == "finalized" || 
+                                           status.ConfirmationStatus == "confirmed" || 
+                                           confirmations >= 3;
+
+                        return (confirmations, isConfirmed, false);
+                    }
+                }
+            }
+            catch
+            {
+                // In case of transient RPC connection failures, keep checking later
+            }
+
+            return (0, false, false);
         }
     }
 }

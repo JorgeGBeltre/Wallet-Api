@@ -2,7 +2,7 @@ using System;
 using System.Security.Cryptography;
 using WalletApp.Domain.Interfaces;
 
-namespace WalletApp.Security.Services
+namespace WalletApp.Infrastructure.Security.Services
 {
     public class EncryptionService : IEncryptionService
     {

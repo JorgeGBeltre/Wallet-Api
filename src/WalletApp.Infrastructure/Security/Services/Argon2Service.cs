@@ -4,7 +4,7 @@ using System.Security.Cryptography;
 using System.Text;
 using WalletApp.Domain.Interfaces;
 
-namespace WalletApp.Security.Services
+namespace WalletApp.Infrastructure.Security.Services
 {
     public class Argon2Service : IArgon2Service
     {

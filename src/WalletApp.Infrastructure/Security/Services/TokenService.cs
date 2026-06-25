@@ -9,30 +9,18 @@ using Microsoft.IdentityModel.Tokens;
 using WalletApp.Domain.Entities;
 using WalletApp.Domain.Interfaces;
 
-namespace WalletApp.Security.Services
+namespace WalletApp.Infrastructure.Security.Services
 {
     public class TokenService : ITokenService
     {
         private readonly IConfiguration _configuration;
-        private static readonly RSA _rsaKey = RSA.Create(2048); // Static fallback for dev so it survives restarts
+        private readonly IRsaKeyProvider _keyProvider;
+        private RSA _rsaKey => _keyProvider.GetRsa();
 
-        public TokenService(IConfiguration configuration)
+        public TokenService(IConfiguration configuration, IRsaKeyProvider keyProvider)
         {
             _configuration = configuration;
-            
-            // Try to load configured RSA Private Key if available
-            var privateKeyPem = _configuration["Jwt:RsaPrivateKey"];
-            if (!string.IsNullOrEmpty(privateKeyPem))
-            {
-                try
-                {
-                    _rsaKey.ImportFromPem(privateKeyPem);
-                }
-                catch
-                {
-                    // Fallback to auto-generated RSA key if import fails
-                }
-            }
+            _keyProvider = keyProvider;
         }
 
         public string GenerateAccessToken(User user)
@@ -46,14 +34,15 @@ namespace WalletApp.Security.Services
                 new Claim("kyc_status", user.KycStatus)
             };
 
-            var credentials = new SigningCredentials(new RsaSecurityKey(_rsaKey), SecurityAlgorithms.RsaSha256)
+            var signingKey = new RsaSecurityKey(_rsaKey) { KeyId = _keyProvider.KeyId };
+            var credentials = new SigningCredentials(signingKey, SecurityAlgorithms.RsaSha256)
             {
                 CryptoProviderFactory = new CryptoProviderFactory { CacheSignatureProviders = false }
             };
 
-            var issuer = _configuration["Jwt:Issuer"] ?? "WalletApp";
-            var audience = _configuration["Jwt:Audience"] ?? "WalletAppClient";
-            var expiresMinutes = double.TryParse(_configuration["Jwt:ExpiryMinutes"], out var minutes) ? minutes : 15;
+            var issuer = _configuration["JwtSettings:Issuer"] ?? _configuration["Jwt:Issuer"] ?? "WalletApp";
+            var audience = _configuration["JwtSettings:Audience"] ?? _configuration["Jwt:Audience"] ?? "WalletAppClient";
+            var expiresMinutes = double.TryParse(_configuration["JwtSettings:AccessTokenExpirationMinutes"] ?? _configuration["JwtSettings:ExpiryMinutes"] ?? _configuration["Jwt:ExpiryMinutes"], out var minutes) ? minutes : 15;
 
             var token = new JwtSecurityToken(
                 issuer: issuer,
@@ -78,15 +67,15 @@ namespace WalletApp.Security.Services
             var tokenValidationParameters = new TokenValidationParameters
             {
                 ValidateAudience = true,
-                ValidAudience = _configuration["Jwt:Audience"] ?? "WalletAppClient",
+                ValidAudience = _configuration["JwtSettings:Audience"] ?? _configuration["Jwt:Audience"] ?? "WalletAppClient",
                 ValidateIssuer = true,
-                ValidIssuer = _configuration["Jwt:Issuer"] ?? "WalletApp",
+                ValidIssuer = _configuration["JwtSettings:Issuer"] ?? _configuration["Jwt:Issuer"] ?? "WalletApp",
                 ValidateIssuerSigningKey = true,
                 IssuerSigningKey = new RsaSecurityKey(_rsaKey),
                 ValidateLifetime = false // We want to validate expired tokens for refresh token flow
             };
 
-            var tokenHandler = new JwtSecurityTokenHandler();
+            var tokenHandler = new JwtSecurityTokenHandler { MapInboundClaims = false };
             var principal = tokenHandler.ValidateToken(token, tokenValidationParameters, out var securityToken);
             
             if (securityToken is not JwtSecurityToken jwtSecurityToken || 

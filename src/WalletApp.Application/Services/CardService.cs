@@ -76,13 +76,16 @@ public class CardService : ICardService
     {
         var last4 = request.CardNumber.Length >= 4 ? request.CardNumber[^4..] : request.CardNumber;
         var existingCards = await _cardRepository.GetByUserIdAsync(userId);
+        // PCI-DSS: the CVV (request.Cvv) is used transiently for the initial authorization
+        // only and is deliberately never encrypted nor persisted. A random card token is
+        // generated to reference the stored instrument.
         return new Card
         {
             UserId = userId,
             CardholderName = request.CardholderName,
             Last4Digits = last4,
             EncryptedCardNumber = EncryptAes(request.CardNumber),
-            EncryptedCvv = EncryptAes(request.Cvv),
+            CardToken = GenerateCardToken(),
             ExpirationMonth = request.ExpirationMonth,
             ExpirationYear = request.ExpirationYear,
             CardType = request.CardType.ToUpperInvariant(),
@@ -111,6 +114,12 @@ public class CardService : ICardService
         IsDefault = card.IsDefault,
         CreatedAt = card.CreatedAt
     };
+
+    private static string GenerateCardToken()
+    {
+        var bytes = RandomNumberGenerator.GetBytes(24);
+        return "tok_" + Convert.ToHexString(bytes).ToLowerInvariant();
+    }
 
     private string EncryptAes(string plainText)
     {

@@ -1,5 +1,7 @@
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.IdentityModel.Tokens;
+using System.Threading.RateLimiting;
 using OpenTelemetry.Metrics;
 using OpenTelemetry.Resources;
 using OpenTelemetry.Trace;
@@ -13,6 +15,7 @@ using WalletApp.Application.Interfaces;
 using WalletApp.Application.Services;
 using WalletApp.Domain.Interfaces;
 using WalletApp.Infrastructure;
+using WalletApp.Infrastructure.Security.Services;
 
 // ─── Bootstrap Serilog ────────────────────────────────────────────────────────
 Log.Logger = new LoggerConfiguration()
@@ -24,6 +27,9 @@ try
     Log.Information("Starting WalletApp API...");
 
     var builder = WebApplication.CreateBuilder(args);
+
+    // ─── Fail fast on insecure production configuration ───────────────────────
+    WalletApp.API.Configuration.ProductionConfigValidator.Validate(builder.Configuration, builder.Environment);
 
     // ─── Serilog ──────────────────────────────────────────────────────────────
     builder.Host.UseSerilog((ctx, services, config) =>
@@ -60,42 +66,94 @@ try
     // ─── Controllers ──────────────────────────────────────────────────────────
     builder.Services.AddControllers();
 
-    // ─── JWT Authentication ───────────────────────────────────────────────────
+    // ─── JWT Authentication (RS256) ───────────────────────────────────────────
     var jwtSettings = builder.Configuration.GetSection("JwtSettings");
-    var secretKey = jwtSettings["SecretKey"]
-        ?? throw new InvalidOperationException("JWT SecretKey is not configured.");
+
+    // Single RSA key shared between the token signer (TokenService) and this
+    var rsaKeyProvider = new RsaKeyProvider(builder.Configuration);
+    builder.Services.AddSingleton<IRsaKeyProvider>(rsaKeyProvider);
 
     builder.Services.AddAuthentication(options =>
     {
         options.DefaultAuthenticateScheme = JwtBearerDefaults.AuthenticationScheme;
         options.DefaultChallengeScheme = JwtBearerDefaults.AuthenticationScheme;
     })
-    .AddJwtBearer(options =>
-    {
-        options.TokenValidationParameters = new TokenValidationParameters
+    .AddJwtBearer();
+
+    builder.Services.AddOptions<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme)
+        .Configure<IRsaKeyProvider>((options, keyProvider) =>
         {
-            ValidateIssuerSigningKey = true,
-            IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(secretKey)),
-            ValidateIssuer = true,
-            ValidIssuer = jwtSettings["Issuer"],
-            ValidateAudience = true,
-            ValidAudience = jwtSettings["Audience"],
-            ValidateLifetime = true,
-            ClockSkew = TimeSpan.Zero
-        };
-    });
+            var jwtSettings = builder.Configuration.GetSection("JwtSettings");
+            options.MapInboundClaims = false;
+            options.TokenValidationParameters = new TokenValidationParameters
+            {
+                ValidateIssuerSigningKey = true,
+                IssuerSigningKey = new RsaSecurityKey(keyProvider.GetRsa()),
+                ValidateIssuer = true,
+                ValidIssuer = jwtSettings["Issuer"] ?? "WalletApp",
+                ValidateAudience = true,
+                ValidAudience = jwtSettings["Audience"] ?? "WalletAppClient",
+                ValidateLifetime = true,
+                ClockSkew = TimeSpan.Zero
+            };
+        });
 
     builder.Services.AddAuthorization();
+
+    // ─── Rate Limiting ────────────────────────────────────────────────────────
+    builder.Services.AddRateLimiter(options =>
+    {
+        options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+
+        // Global per-IP limiter: protects the whole API from abuse.
+        options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(context =>
+        {
+            var ip = context.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+            return RateLimitPartition.GetFixedWindowLimiter(ip, _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 100,
+                Window = TimeSpan.FromMinutes(1),
+                QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
+                QueueLimit = 0
+            });
+        });
+
+        // Stricter named policy for sensitive auth/OTP endpoints (brute-force defense).
+        options.AddPolicy("auth", context =>
+        {
+            var ip = context.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+            return RateLimitPartition.GetFixedWindowLimiter(ip, _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 10,
+                Window = TimeSpan.FromMinutes(1),
+                QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
+                QueueLimit = 0
+            });
+        });
+    });
 
     // ─── OpenAPI + Scalar ─────────────────────────────────────────────────────
     builder.Services.AddOpenApi();
 
     // ─── Health Checks ────────────────────────────────────────────────────────
-    builder.Services.AddHealthChecks()
+    var healthChecks = builder.Services.AddHealthChecks()
         .AddNpgSql(
             builder.Configuration.GetConnectionString("DefaultConnection")!,
             name: "postgres",
-            tags: ["db", "ready"]);
+            tags: ["db", "ready"])
+        .AddCheck<WalletApp.API.HealthChecks.SolanaRpcHealthCheck>(
+            "solana-rpc",
+            tags: ["blockchain", "ready"]);
+
+    // Redis is optional: only wired when a connection string is configured.
+    var redisConnection = builder.Configuration.GetConnectionString("RedisConnection");
+    if (!string.IsNullOrWhiteSpace(redisConnection))
+    {
+        healthChecks.AddCheck(
+            "redis",
+            new WalletApp.API.HealthChecks.RedisHealthCheck(redisConnection),
+            tags: ["cache", "ready"]);
+    }
 
     // ─── OpenTelemetry ────────────────────────────────────────────────────────
     builder.Services.AddOpenTelemetry()
@@ -151,12 +209,28 @@ try
 
     app.UseHttpsRedirection();
     app.UseCors();
+    app.UseRateLimiter();
+    app.UseMiddleware<IdempotencyMiddleware>();
     app.UseAuthentication();
     app.UseAuthorization();
 
     // ─── Endpoints ────────────────────────────────────────────────────────────
     app.MapControllers();
+
+    // Aggregate health (all checks).
     app.MapHealthChecks("/health");
+
+    // Liveness: process is up; runs no dependency checks.
+    app.MapHealthChecks("/health/live", new Microsoft.AspNetCore.Diagnostics.HealthChecks.HealthCheckOptions
+    {
+        Predicate = _ => false
+    });
+
+    // Readiness: all dependencies tagged "ready" must be healthy.
+    app.MapHealthChecks("/health/ready", new Microsoft.AspNetCore.Diagnostics.HealthChecks.HealthCheckOptions
+    {
+        Predicate = check => check.Tags.Contains("ready")
+    });
 
     app.Run();
 }

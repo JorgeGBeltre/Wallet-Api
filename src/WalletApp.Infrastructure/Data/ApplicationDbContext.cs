@@ -7,6 +7,7 @@ using System.Linq;
 using System.Linq.Expressions;
 using System.Reflection;
 using System.Text;
+using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using WalletApp.Domain.Entities;
@@ -47,6 +48,8 @@ public class ApplicationDbContext : DbContext, IUnitOfWork
     public DbSet<RolePermission> RolePermissions => Set<RolePermission>();
     public DbSet<UserRole> UserRoles => Set<UserRole>();
     public DbSet<SystemSetting> SystemSettings => Set<SystemSetting>();
+    public DbSet<OutboxMessage> OutboxMessages => Set<OutboxMessage>();
+    public DbSet<IdempotencyRecord> IdempotencyRecords => Set<IdempotencyRecord>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -197,7 +200,9 @@ public class ApplicationDbContext : DbContext, IUnitOfWork
             }
         }
 
-        // Collect domain events from aggregate roots before saving
+        // Collect domain events from aggregate roots and persist them to the
+        // transactional Outbox in the SAME transaction as the state change.
+        // A background worker (OutboxProcessor) dispatches them asynchronously.
         var domainEvents = ChangeTracker
             .Entries<Entity>()
             .Select(e => e.Entity)
@@ -210,15 +215,20 @@ public class ApplicationDbContext : DbContext, IUnitOfWork
             })
             .ToList();
 
-        var result = await base.SaveChangesAsync(cancellationToken);
-
-        // Dispatch domain events AFTER successful database persist
-        foreach (var domainEvent in domainEvents)
+        if (domainEvents.Count > 0)
         {
-            await _publisher.Publish(domainEvent, cancellationToken);
+            var outboxMessages = domainEvents.Select(domainEvent => new OutboxMessage
+            {
+                Id = domainEvent.Id,
+                Type = domainEvent.GetType().AssemblyQualifiedName!,
+                Content = JsonSerializer.Serialize(domainEvent, domainEvent.GetType()),
+                OccurredOnUtc = domainEvent.OccurredOn
+            });
+
+            Set<OutboxMessage>().AddRange(outboxMessages);
         }
 
-        return result;
+        return await base.SaveChangesAsync(cancellationToken);
     }
 
     private static void SeedDatabase(ModelBuilder modelBuilder)

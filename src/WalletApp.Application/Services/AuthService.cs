@@ -16,6 +16,7 @@ public class AuthService : IAuthService
     private readonly IUserSessionRepository _sessionRepository;
     private readonly IArgon2Service _argon2Service;
     private readonly IOtpService _otpService;
+    private readonly IOtpNotificationService _otpNotificationService;
     private readonly ITokenService _tokenService;
     private readonly IWalletService _walletService;
     private readonly IUnitOfWork _unitOfWork;
@@ -25,6 +26,7 @@ public class AuthService : IAuthService
         IUserSessionRepository sessionRepository,
         IArgon2Service argon2Service,
         IOtpService otpService,
+        IOtpNotificationService otpNotificationService,
         ITokenService tokenService,
         IWalletService walletService,
         IUnitOfWork unitOfWork)
@@ -33,6 +35,7 @@ public class AuthService : IAuthService
         _sessionRepository = sessionRepository;
         _argon2Service = argon2Service;
         _otpService = otpService;
+        _otpNotificationService = otpNotificationService;
         _tokenService = tokenService;
         _walletService = walletService;
         _unitOfWork = unitOfWork;
@@ -68,7 +71,7 @@ public class AuthService : IAuthService
         await _unitOfWork.SaveChangesAsync();
 
         var otp = await _otpService.GenerateOtpAsync(user.Id, Domain.Enums.OtpPurpose.AccountActivation);
-        Console.WriteLine($"[SIMULATION] Activation OTP for {user.Email}: {otp}");
+        await _otpNotificationService.SendOtpAsync(user.Email, user.Phone, otp, Domain.Enums.OtpPurpose.AccountActivation);
 
         return new AuthResponse(true, null, null, user.Email, user.FullName, null);
     }
@@ -121,7 +124,7 @@ public class AuthService : IAuthService
         if (!user.IsActive)
         {
             var otp = await _otpService.GenerateOtpAsync(user.Id, Domain.Enums.OtpPurpose.AccountActivation, ipAddress);
-            Console.WriteLine($"[SIMULATION] Re-sent OTP for {user.Email}: {otp}");
+            await _otpNotificationService.SendOtpAsync(user.Email, user.Phone, otp, Domain.Enums.OtpPurpose.AccountActivation);
             return new AuthResponse(false, null, null, user.Email, user.FullName, "Account inactive. OTP sent.");
         }
 
@@ -205,7 +208,7 @@ public class AuthService : IAuthService
         var user = await _userRepository.GetByEmailAsync(request.Email);
         if (user is null) return false;
         var otp = await _otpService.GenerateOtpAsync(user.Id, Domain.Enums.OtpPurpose.PasswordReset);
-        Console.WriteLine($"[SIMULATION] Reset OTP for {user.Email}: {otp}");
+        await _otpNotificationService.SendOtpAsync(user.Email, user.Phone, otp, Domain.Enums.OtpPurpose.PasswordReset);
         return true;
     }
 

@@ -14,6 +14,7 @@ internal sealed class RegisterUserCommandHandler
     private readonly IUserRepository _userRepository;
     private readonly IArgon2Service _argon2Service;
     private readonly IOtpService _otpService;
+    private readonly IOtpNotificationService _otpNotificationService;
     private readonly IWalletService _walletService;
     private readonly IUnitOfWork _unitOfWork;
 
@@ -21,12 +22,14 @@ internal sealed class RegisterUserCommandHandler
         IUserRepository userRepository,
         IArgon2Service argon2Service,
         IOtpService otpService,
+        IOtpNotificationService otpNotificationService,
         IWalletService walletService,
         IUnitOfWork unitOfWork)
     {
         _userRepository = userRepository;
         _argon2Service = argon2Service;
         _otpService = otpService;
+        _otpNotificationService = otpNotificationService;
         _walletService = walletService;
         _unitOfWork = unitOfWork;
     }
@@ -67,7 +70,7 @@ internal sealed class RegisterUserCommandHandler
 
         // Generate activation OTP
         var otp = await _otpService.GenerateOtpAsync(user.Id, OtpPurpose.AccountActivation);
-        Console.WriteLine($"[SIMULATION] Activation OTP for {user.Email}: {otp}");
+        await _otpNotificationService.SendOtpAsync(user.Email, user.Phone, otp, OtpPurpose.AccountActivation);
 
         return new RegisterUserResponse(user.Email, user.FullName,
             "Registration successful. Check your email for the activation OTP.");

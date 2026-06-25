@@ -3,6 +3,7 @@ using System.Threading.Tasks;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using System.Security.Claims;
+using WalletApp.API.Extensions;
 using WalletApp.Application.DTOs;
 using WalletApp.Application.Interfaces;
 
@@ -13,10 +14,12 @@ namespace WalletApp.API.Controllers
     public class PayPalController : ControllerBase
     {
         private readonly IPayPalService _payPalService;
+        private readonly IWebhookSignatureValidator _signatureValidator;
 
-        public PayPalController(IPayPalService payPalService)
+        public PayPalController(IPayPalService payPalService, IWebhookSignatureValidator signatureValidator)
         {
             _payPalService = payPalService;
+            _signatureValidator = signatureValidator;
         }
 
         /// <summary>
@@ -58,12 +61,19 @@ namespace WalletApp.API.Controllers
         }
 
         /// <summary>
-        /// PayPal webhook for IPN/Events (extend as needed)
+        /// PayPal webhook for IPN/Events. Verified via HMAC-SHA256 signature.
         /// </summary>
         [HttpPost("webhook")]
-        public IActionResult PayPalWebhook([FromBody] object payload)
+        [AllowAnonymous]
+        public async Task<IActionResult> PayPalWebhook()
         {
-            // TODO: Validate PayPal webhook signature and process events
+            var rawBody = await Request.ReadRawBodyAsync();
+            var signature = Request.Headers["X-PayPal-Signature"].ToString();
+
+            if (!_signatureValidator.IsValid("PayPal", rawBody, signature))
+                return Unauthorized();
+
+            // TODO: deserialize rawBody and process PayPal events.
             return Ok();
         }
     }

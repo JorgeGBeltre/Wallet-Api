@@ -16,9 +16,10 @@ public static class DependencyInjection
         {
             cfg.RegisterServicesFromAssembly(assembly);
 
-            // Pipeline: Logging → Validation → Handler
+            // Pipeline: Logging → Validation → KYC enforcement → Handler
             cfg.AddOpenBehavior(typeof(LoggingPipelineBehavior<,>));
             cfg.AddOpenBehavior(typeof(ValidationPipelineBehavior<,>));
+            cfg.AddOpenBehavior(typeof(KycEnforcementBehavior<,>));
         });
 
         // Register all FluentValidation validators from this assembly

@@ -5,7 +5,7 @@ using WalletApp.Domain.Entities;
 using WalletApp.Domain.Enums;
 using WalletApp.Domain.Interfaces;
 
-namespace WalletApp.Security.Services
+namespace WalletApp.Infrastructure.Security.Services
 {
     public class OtpService : IOtpService
     {
@@ -30,7 +30,7 @@ namespace WalletApp.Security.Services
                 UserId = userId,
                 CodeHash = codeHash,
                 Purpose = purpose,
-                ExpiresAt = DateTime.UtcNow.AddMinutes(10), // 10 minutes TTL
+                ExpiresAt = DateTime.UtcNow.AddMinutes(5), // 5 minutes TTL
                 Attempts = 0,
                 MaxAttempts = 3,
                 IpAddress = ipAddress
