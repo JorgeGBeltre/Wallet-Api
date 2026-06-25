@@ -25,7 +25,7 @@ FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS runtime
 WORKDIR /app
 
 # Create non-root user for security
-RUN addgroup --system walletapp && adduser --system --ingroup walletapp walletapp
+RUN groupadd -r walletapp && useradd -r -g walletapp walletapp
 USER walletapp
 
 COPY --from=build /app/publish .
