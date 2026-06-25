@@ -23,19 +23,25 @@ namespace WalletApp.Application.Services
         private readonly IOtpService _otpService;
         private readonly IKeyVaultService _keyVaultService;
         private readonly ISolanaBlockchainService _solanaService;
+        private readonly IEthereumBlockchainService _ethereumService;
+        private readonly IBitcoinBlockchainService _bitcoinService;
 
         public WalletService(
             IWalletRepository walletRepository,
             ITransactionRepository transactionRepository,
             IOtpService otpService,
             IKeyVaultService keyVaultService,
-            ISolanaBlockchainService solanaService)
+            ISolanaBlockchainService solanaService,
+            IEthereumBlockchainService ethereumService,
+            IBitcoinBlockchainService bitcoinService)
         {
             _walletRepository = walletRepository;
             _transactionRepository = transactionRepository;
             _otpService = otpService;
             _keyVaultService = keyVaultService;
             _solanaService = solanaService;
+            _ethereumService = ethereumService;
+            _bitcoinService = bitcoinService;
         }
 
         public async Task<List<Wallet>> CreateHdWalletsForUserAsync(User user)
@@ -129,13 +135,19 @@ namespace WalletApp.Application.Services
             {
                 if (wallet.BlockchainNetwork == "ETH_SEPOLIA")
                 {
-                    // In a production app we would call Web3.Eth.GetBalance
-                    // We simulate or fetch. For UI richness we provide premium balances
-                    decimal ethBalance = wallet.PublicAddress == "0x742d35Cc6634C0532925a3b8D4C9B3bCe4d8B7e" ? 1.5m : 0.25m;
+                    decimal ethBalance = 0m;
+                    try
+                    {
+                        ethBalance = await _ethereumService.GetBalanceAsync(wallet.PublicAddress);
+                    }
+                    catch (Exception)
+                    {
+                        // Fallback/log balance as 0 if RPC is unavailable
+                    }
                     decimal ethUsd = ethBalance * ethPrice;
                     assets.Add(new AssetBalance("ETH", "Ethereum (Sepolia)", ethBalance, ethUsd, wallet.PublicAddress));
                     
-                    // Add USDC ERC-20 token under the EVM wallet
+                    // Add USDC ERC-20 token under the EVM wallet (placeholder for ERC-20 token support)
                     decimal usdcBalance = wallet.PublicAddress == "0x742d35Cc6634C0532925a3b8D4C9B3bCe4d8B7e" ? 500.00m : 50.00m;
                     decimal usdcUsd = usdcBalance * usdcPrice;
                     assets.Add(new AssetBalance("USDC", "USD Coin (Sepolia)", usdcBalance, usdcUsd, wallet.PublicAddress));
@@ -144,7 +156,15 @@ namespace WalletApp.Application.Services
                 }
                 else if (wallet.BlockchainNetwork == "BTC_TESTNET")
                 {
-                    decimal btcBalance = wallet.PublicAddress == "tb1qw508d6qejxtdg4y5r3zarvary0c5xw7kxpjzsx" ? 0.1m : 0.015m;
+                    decimal btcBalance = 0m;
+                    try
+                    {
+                        btcBalance = await _bitcoinService.GetBalanceAsync(wallet.PublicAddress);
+                    }
+                    catch (Exception)
+                    {
+                        // Fallback/log balance as 0 if RPC/API is unavailable
+                    }
                     decimal btcUsd = btcBalance * btcPrice;
                     assets.Add(new AssetBalance("BTC", "Bitcoin (Testnet)", btcBalance, btcUsd, wallet.PublicAddress));
 
@@ -191,20 +211,12 @@ namespace WalletApp.Application.Services
 
                 if (request.BlockchainNetwork == "ETH_SEPOLIA")
                 {
-                    string hexKey = Nethereum.Hex.HexConvertors.Extensions.HexByteConvertorExtensions.ToHex(privateKeyBytes);
-                    var account = new Nethereum.Web3.Accounts.Account(hexKey);
-                    
-                    // Securely clear private key from local string
-                    hexKey = ""; 
-
-                    // Real signing simulation or broadcast
-                    txHash = "0x" + Guid.NewGuid().ToString("N") + Guid.NewGuid().ToString("N");
+                    txHash = await _ethereumService.SendTransactionAsync(privateKeyBytes, request.ToAddress, request.Amount);
                     fee = 0.00012m;
                 }
                 else if (request.BlockchainNetwork == "BTC_TESTNET")
                 {
-                    var btcKey = new NBitcoin.Key(privateKeyBytes);
-                    txHash = Guid.NewGuid().ToString("N");
+                    txHash = await _bitcoinService.SendTransactionAsync(privateKeyBytes, request.ToAddress, request.Amount);
                     fee = 0.00005m;
                 }
                 else if (request.BlockchainNetwork == "SOL_DEVNET")
@@ -222,12 +234,12 @@ namespace WalletApp.Application.Services
                     Amount = request.Amount,
                     Fee = fee,
                     BlockchainTxHash = txHash,
-                    Status = Domain.Enums.TransactionStatus.Confirmed,
+                    Status = Domain.Enums.TransactionStatus.Pending,
                     BlockchainNetwork = request.BlockchainNetwork,
-                    Confirmations = 3,
+                    Confirmations = 0,
                     RequiredConfirmations = 3,
                     OtpVerifiedAt = DateTime.UtcNow,
-                    ConfirmedAt = DateTime.UtcNow
+                    ConfirmedAt = null
                 };
 
                 dbTx.RaiseDomainEvent(TransactionCompletedDomainEvent.Create(dbTx.Id, userId, dbTx.Amount, dbTx.BlockchainNetwork, dbTx.BlockchainTxHash));

@@ -1,6 +1,7 @@
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using WalletApp.Application.Auth.Commands.Activate;
 using WalletApp.Application.Auth.Commands.ForgotPassword;
 using WalletApp.Application.Auth.Commands.Login;
@@ -13,6 +14,7 @@ namespace WalletApp.API.Controllers;
 
 [ApiController]
 [Route("api/[controller]")]
+[EnableRateLimiting("auth")]
 public sealed class AuthController : ControllerBase
 {
     private readonly ISender _sender;

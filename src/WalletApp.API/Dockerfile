@@ -7,7 +7,6 @@ COPY WalletApp.Shared/WalletApp.Shared.csproj WalletApp.Shared/
 COPY WalletApp.Domain/WalletApp.Domain.csproj WalletApp.Domain/
 COPY WalletApp.Application/WalletApp.Application.csproj WalletApp.Application/
 COPY WalletApp.Infrastructure/WalletApp.Infrastructure.csproj WalletApp.Infrastructure/
-COPY WalletApp.Security/WalletApp.Security.csproj WalletApp.Security/
 COPY WalletApp.API/WalletApp.API.csproj WalletApp.API/
 
 # Restore dependencies

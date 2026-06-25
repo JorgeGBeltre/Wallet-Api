@@ -1,4 +1,5 @@
 using MediatR;
+using WalletApp.Application.Common;
 using WalletApp.Application.DTOs;
 using WalletApp.Application.Interfaces;
 using WalletApp.Shared;
@@ -10,4 +11,4 @@ public sealed record SendCryptoCommand(
     string BlockchainNetwork,
     string ToAddress,
     decimal Amount,
-    string OtpCode) : IRequest<Result<SendCryptoResponse>>;
+    string OtpCode) : IRequest<Result<SendCryptoResponse>>, IKycRestrictedRequest;

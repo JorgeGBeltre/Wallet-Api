@@ -4,6 +4,38 @@ using WalletApp.Domain.Entities;
 
 namespace WalletApp.Infrastructure.Data.Configurations;
 
+public sealed class OutboxMessageConfiguration : IEntityTypeConfiguration<OutboxMessage>
+{
+    public void Configure(EntityTypeBuilder<OutboxMessage> builder)
+    {
+        builder.ToTable("outbox_messages");
+        builder.HasKey(e => e.Id);
+
+        builder.Property(e => e.Type).HasMaxLength(500).IsRequired();
+        builder.Property(e => e.Content).IsRequired();
+        builder.Property(e => e.OccurredOnUtc).IsRequired();
+
+        // Worker scans for not-yet-processed messages.
+        builder.HasIndex(e => e.ProcessedOnUtc);
+    }
+}
+
+public sealed class IdempotencyRecordConfiguration : IEntityTypeConfiguration<IdempotencyRecord>
+{
+    public void Configure(EntityTypeBuilder<IdempotencyRecord> builder)
+    {
+        builder.ToTable("idempotency_records");
+        builder.HasKey(e => e.Id);
+
+        builder.Property(e => e.Key).HasMaxLength(255).IsRequired();
+        builder.Property(e => e.Endpoint).HasMaxLength(500).IsRequired();
+        builder.Property(e => e.ResponseBody).IsRequired();
+        builder.Property(e => e.ContentType).HasMaxLength(100);
+
+        builder.HasIndex(e => e.Key).IsUnique();
+    }
+}
+
 public sealed class OtpCodeConfiguration : IEntityTypeConfiguration<OtpCode>
 {
     public void Configure(EntityTypeBuilder<OtpCode> builder)
@@ -97,7 +129,8 @@ public sealed class CardConfiguration : IEntityTypeConfiguration<Card>
         builder.Property(e => e.CardholderName).HasMaxLength(200).IsRequired();
         builder.Property(e => e.Last4Digits).HasMaxLength(4).IsRequired();
         builder.Property(e => e.EncryptedCardNumber).IsRequired();
-        builder.Property(e => e.EncryptedCvv).IsRequired();
+        builder.Property(e => e.CardToken).HasMaxLength(64).IsRequired();
+        builder.HasIndex(e => e.CardToken).IsUnique();
         builder.Property(e => e.ExpirationMonth).HasMaxLength(2).IsRequired();
         builder.Property(e => e.ExpirationYear).HasMaxLength(4).IsRequired();
         builder.Property(e => e.CardType).HasMaxLength(20).HasDefaultValue("VISA");

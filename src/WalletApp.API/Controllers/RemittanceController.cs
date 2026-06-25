@@ -2,7 +2,9 @@ using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using System.Security.Claims;
+using WalletApp.API.Extensions;
 using WalletApp.Application.DTOs;
+using WalletApp.Application.Interfaces;
 using WalletApp.Application.Remittance.Commands.SendRemittance;
 using WalletApp.Application.Remittance.Queries.GetRemittanceHistory;
 
@@ -14,8 +16,13 @@ namespace WalletApp.API.Controllers;
 public sealed class RemittanceController : ControllerBase
 {
     private readonly ISender _sender;
+    private readonly IWebhookSignatureValidator _signatureValidator;
 
-    public RemittanceController(ISender sender) => _sender = sender;
+    public RemittanceController(ISender sender, IWebhookSignatureValidator signatureValidator)
+    {
+        _sender = sender;
+        _signatureValidator = signatureValidator;
+    }
 
     private Guid CurrentUserId => Guid.Parse(User.FindFirstValue("sub")!);
 
@@ -33,12 +40,18 @@ public sealed class RemittanceController : ControllerBase
         return result.IsSuccess ? Ok(result.Value) : BadRequest(result.Error);
     }
 
-    /// <summary>MonCash payment webhook — anonymous, verified by provider.</summary>
+    /// <summary>MonCash payment webhook — anonymous, verified by HMAC-SHA256 signature.</summary>
     [HttpPost("webhook/moncash")]
     [AllowAnonymous]
-    public IActionResult MonCashWebhook()
+    public async Task<IActionResult> MonCashWebhook()
     {
-        // TODO: Forward to handler via MediatR notification
+        var rawBody = await Request.ReadRawBodyAsync();
+        var signature = Request.Headers["X-MonCash-Signature"].ToString();
+
+        if (!_signatureValidator.IsValid("MonCash", rawBody, signature))
+            return Unauthorized();
+
+        // TODO: deserialize rawBody and forward to handler via MediatR notification.
         return Ok();
     }
 }

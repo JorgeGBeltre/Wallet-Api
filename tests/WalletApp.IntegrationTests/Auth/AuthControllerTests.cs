@@ -1,7 +1,11 @@
 using FluentAssertions;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using System.Net;
 using System.Net.Http.Json;
+using WalletApp.Application.DTOs;
+using WalletApp.Infrastructure.Data;
 
 namespace WalletApp.IntegrationTests.Auth;
 
@@ -10,12 +14,14 @@ namespace WalletApp.IntegrationTests.Auth;
 /// These tests spin up the full pipeline but require a running PostgreSQL instance.
 /// Use Testcontainers or a test database for CI/CD.
 /// </summary>
-public sealed class AuthControllerTests : IClassFixture<WebApplicationFactory<Program>>
+public sealed class AuthControllerTests : IClassFixture<CustomWebApplicationFactory>
 {
+    private readonly CustomWebApplicationFactory _factory;
     private readonly HttpClient _client;
 
-    public AuthControllerTests(WebApplicationFactory<Program> factory)
+    public AuthControllerTests(CustomWebApplicationFactory factory)
     {
+        _factory = factory;
         _client = factory.CreateClient();
     }
 
@@ -70,5 +76,56 @@ public sealed class AuthControllerTests : IClassFixture<WebApplicationFactory<Pr
     {
         var response = await _client.GetAsync("/api/wallet");
         response.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+    }
+
+    [Fact]
+    public async Task Login_WithValidCredentials_Returns200AndCanAccessAuthorizedEndpoint()
+    {
+        // 1. Register a new user
+        var email = $"test_{Guid.NewGuid():N}@example.com";
+        var password = "Test@Password1!";
+        var registerRequest = new
+        {
+            Email = email,
+            Password = password,
+            FullName = "Authorized Test User",
+            Phone = "+18095551234"
+        };
+
+        var regResponse = await _client.PostAsJsonAsync("/api/auth/register", registerRequest);
+        regResponse.StatusCode.Should().Be(HttpStatusCode.OK);
+
+        // 2. Manually activate the user in the database
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var dbContext = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            var user = await dbContext.Users.SingleAsync(u => u.Email == email);
+            user.IsActive = true;
+            dbContext.Users.Update(user);
+            await dbContext.SaveChangesAsync();
+        }
+
+        // 3. Login to get the JWT access token
+        var loginRequest = new
+        {
+            Email = email,
+            Password = password
+        };
+        var loginResponse = await _client.PostAsJsonAsync("/api/auth/login", loginRequest);
+        loginResponse.StatusCode.Should().Be(HttpStatusCode.OK);
+
+        var authResponse = await loginResponse.Content.ReadFromJsonAsync<AuthResponse>();
+        authResponse.Should().NotBeNull();
+        authResponse!.Success.Should().BeTrue();
+        authResponse.AccessToken.Should().NotBeNullOrEmpty();
+
+        // 4. Access protected endpoint (GetWallets) using the Bearer token
+        var requestMessage = new HttpRequestMessage(HttpMethod.Get, "/api/wallet");
+        requestMessage.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", authResponse.AccessToken);
+
+        var walletResponse = await _client.SendAsync(requestMessage);
+
+        // 5. Assert access was successful
+        walletResponse.StatusCode.Should().Be(HttpStatusCode.OK);
     }
 }

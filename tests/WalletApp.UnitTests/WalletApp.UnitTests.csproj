@@ -26,6 +26,7 @@
     <ProjectReference Include="..\..\src\WalletApp.Application\WalletApp.Application.csproj" />
     <ProjectReference Include="..\..\src\WalletApp.Domain\WalletApp.Domain.csproj" />
     <ProjectReference Include="..\..\src\WalletApp.Shared\WalletApp.Shared.csproj" />
+    <ProjectReference Include="..\..\src\WalletApp.Infrastructure\WalletApp.Infrastructure.csproj" />
   </ItemGroup>
 
 </Project>

@@ -1,4 +1,5 @@
 using MediatR;
+using WalletApp.Application.Common;
 using WalletApp.Application.DTOs;
 using WalletApp.Application.Interfaces;
 using WalletApp.Shared;
@@ -6,7 +7,7 @@ using WalletApp.Shared;
 namespace WalletApp.Application.Remittance.Commands.SendRemittance;
 
 public sealed record SendRemittanceCommand(Guid UserId, RemittanceRequest RemittanceData)
-    : IRequest<Result<RemittanceResponse>>;
+    : IRequest<Result<RemittanceResponse>>, IKycRestrictedRequest;
 
 internal sealed class SendRemittanceCommandHandler
     : IRequestHandler<SendRemittanceCommand, Result<RemittanceResponse>>

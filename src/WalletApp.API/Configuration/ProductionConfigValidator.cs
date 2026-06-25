@@ -1,0 +1,49 @@
+namespace WalletApp.API.Configuration;
+
+/// <summary>
+/// Fails fast at startup when the application runs in Production with insecure
+/// placeholder/default secrets still in place. This prevents accidentally shipping
+/// development credentials to a live environment.
+/// </summary>
+public static class ProductionConfigValidator
+{
+    public static void Validate(IConfiguration config, IHostEnvironment env)
+    {
+        if (!env.IsProduction())
+            return;
+
+        var problems = new List<string>();
+
+        var cardKey = config["Encryption:CardKey"];
+        if (string.IsNullOrWhiteSpace(cardKey) ||
+            cardKey == "WalletCardEncKey32Bytes!2025Prod" ||
+            cardKey.Length < 32)
+        {
+            problems.Add("Encryption:CardKey must be set to a non-default value of at least 32 characters.");
+        }
+
+        foreach (var provider in new[] { "MonCash", "PayPal", "Kyc" })
+        {
+            var secret = config[$"Webhooks:{provider}:Secret"];
+            if (string.IsNullOrWhiteSpace(secret) || secret.StartsWith("CHANGE_ME", StringComparison.OrdinalIgnoreCase))
+                problems.Add($"Webhooks:{provider}:Secret must be set to a real value (placeholder detected).");
+        }
+
+        var connection = config.GetConnectionString("DefaultConnection");
+        if (string.IsNullOrWhiteSpace(connection))
+            problems.Add("ConnectionStrings:DefaultConnection is required.");
+        else if (connection.Contains("walletapp123", StringComparison.OrdinalIgnoreCase))
+            problems.Add("ConnectionStrings:DefaultConnection still uses the default development password.");
+
+        var ethRpc = config["Blockchain:Ethereum:RpcUrl"];
+        if (!string.IsNullOrWhiteSpace(ethRpc) && ethRpc.Contains("your-api-key", StringComparison.OrdinalIgnoreCase))
+            problems.Add("Blockchain:Ethereum:RpcUrl still contains the placeholder API key.");
+
+        if (problems.Count > 0)
+        {
+            throw new InvalidOperationException(
+                "Invalid production configuration:" + Environment.NewLine +
+                string.Join(Environment.NewLine, problems.Select(p => " - " + p)));
+        }
+    }
+}

@@ -3,6 +3,5 @@
   "WalletApp.Application, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null": "C:\\Users\\Jorge\\Desktop\\C#\\WalletApp_API\\src\\WalletApp.Application",
   "WalletApp.Domain, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null": "C:\\Users\\Jorge\\Desktop\\C#\\WalletApp_API\\src\\WalletApp.Domain",
   "WalletApp.Infrastructure, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null": "C:\\Users\\Jorge\\Desktop\\C#\\WalletApp_API\\src\\WalletApp.Infrastructure",
-  "WalletApp.Security, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null": "C:\\Users\\Jorge\\Desktop\\C#\\WalletApp_API\\src\\WalletApp.Security",
   "WalletApp.Shared, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null": "C:\\Users\\Jorge\\Desktop\\C#\\WalletApp_API\\src\\WalletApp.Shared"
 }

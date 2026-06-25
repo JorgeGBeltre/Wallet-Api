@@ -12,6 +12,7 @@ public sealed class RegisterUserCommandHandlerTests
     private readonly Mock<IUserRepository> _userRepositoryMock = new();
     private readonly Mock<IArgon2Service> _argon2ServiceMock = new();
     private readonly Mock<IOtpService> _otpServiceMock = new();
+    private readonly Mock<IOtpNotificationService> _otpNotificationServiceMock = new();
     private readonly Mock<IWalletService> _walletServiceMock = new();
     private readonly Mock<IUnitOfWork> _unitOfWorkMock = new();
 
@@ -19,6 +20,7 @@ public sealed class RegisterUserCommandHandlerTests
         _userRepositoryMock.Object,
         _argon2ServiceMock.Object,
         _otpServiceMock.Object,
+        _otpNotificationServiceMock.Object,
         _walletServiceMock.Object,
         _unitOfWorkMock.Object);
 

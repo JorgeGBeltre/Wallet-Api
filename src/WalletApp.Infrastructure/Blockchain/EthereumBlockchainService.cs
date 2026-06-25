@@ -1,0 +1,105 @@
+using System;
+using System.Threading.Tasks;
+using Microsoft.Extensions.Options;
+using Nethereum.Web3;
+using Nethereum.Web3.Accounts;
+using WalletApp.Application.Interfaces;
+
+namespace WalletApp.Infrastructure.Blockchain
+{
+    public class EthereumBlockchainService : IEthereumBlockchainService
+    {
+        private readonly BlockchainOptions _options;
+
+        public EthereumBlockchainService(IOptions<BlockchainOptions> options)
+        {
+            _options = options?.Value ?? throw new ArgumentNullException(nameof(options));
+        }
+
+        public async Task<decimal> GetBalanceAsync(string publicKey)
+        {
+            if (string.IsNullOrWhiteSpace(publicKey))
+                throw new ArgumentNullException(nameof(publicKey));
+
+            var rpcUrl = _options.Ethereum.RpcUrl;
+            if (string.IsNullOrWhiteSpace(rpcUrl))
+            {
+                throw new InvalidOperationException("Ethereum RPC URL is not configured.");
+            }
+
+            var web3 = new Web3(rpcUrl);
+            var balanceWei = await web3.Eth.GetBalance.SendRequestAsync(publicKey);
+            return Web3.Convert.FromWei(balanceWei.Value);
+        }
+
+        public async Task<string> SendTransactionAsync(byte[] senderPrivateKey, string destinationAddress, decimal amount)
+        {
+            if (senderPrivateKey == null || senderPrivateKey.Length == 0)
+                throw new ArgumentNullException(nameof(senderPrivateKey));
+            if (string.IsNullOrWhiteSpace(destinationAddress))
+                throw new ArgumentNullException(nameof(destinationAddress));
+
+            var rpcUrl = _options.Ethereum.RpcUrl;
+            if (string.IsNullOrWhiteSpace(rpcUrl))
+            {
+                throw new InvalidOperationException("Ethereum RPC URL is not configured.");
+            }
+
+            var hexKey = Nethereum.Hex.HexConvertors.Extensions.HexByteConvertorExtensions.ToHex(senderPrivateKey);
+            var account = new Account(hexKey);
+            var web3 = new Web3(account, rpcUrl);
+
+            var transactionService = web3.Eth.GetEtherTransferService();
+            // Send the transaction and return the hash immediately without waiting for confirmation
+            var txHash = await transactionService.TransferEtherAsync(destinationAddress, amount);
+            
+            if (string.IsNullOrWhiteSpace(txHash))
+            {
+                throw new Exception("Ethereum transaction broadcast did not return a transaction hash.");
+            }
+
+            return txHash;
+        }
+
+        public async Task<(int Confirmations, bool IsConfirmed, bool IsFailed)> GetTransactionConfirmationsAsync(string txHash)
+        {
+            if (string.IsNullOrWhiteSpace(txHash))
+                return (0, false, false);
+
+            var rpcUrl = _options.Ethereum.RpcUrl;
+            if (string.IsNullOrWhiteSpace(rpcUrl))
+            {
+                return (0, false, false);
+            }
+
+            try
+            {
+                var web3 = new Web3(rpcUrl);
+                var receipt = await web3.Eth.Transactions.GetTransactionReceipt.SendRequestAsync(txHash);
+                if (receipt == null)
+                {
+                    return (0, false, false); // Pending/not mined yet
+                }
+
+                if (receipt.Status == null || receipt.Status.Value == 0)
+                {
+                    return (0, false, true); // Transaction failed
+                }
+
+                var currentBlock = await web3.Eth.Blocks.GetBlockNumber.SendRequestAsync();
+                int confirmations = (int)(currentBlock.Value - receipt.BlockNumber.Value + 1);
+                
+                if (confirmations < 0) confirmations = 0;
+
+                bool isConfirmed = confirmations >= 3;
+                return (confirmations, isConfirmed, false);
+            }
+            catch
+            {
+                // In case of transient RPC connection failures, retry later
+            }
+
+            return (0, false, false);
+        }
+    }
+}

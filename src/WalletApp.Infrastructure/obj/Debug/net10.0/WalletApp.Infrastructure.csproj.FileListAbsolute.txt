@@ -24,11 +24,9 @@ C:\Users\Jorge\Desktop\C#\WalletApp_API\src\WalletApp.Infrastructure\bin\Debug\n
 C:\Users\Jorge\Desktop\C#\WalletApp_API\src\WalletApp.Infrastructure\bin\Debug\net10.0\WalletApp.Infrastructure.pdb
 C:\Users\Jorge\Desktop\C#\WalletApp_API\src\WalletApp.Infrastructure\bin\Debug\net10.0\WalletApp.Application.dll
 C:\Users\Jorge\Desktop\C#\WalletApp_API\src\WalletApp.Infrastructure\bin\Debug\net10.0\WalletApp.Domain.dll
-C:\Users\Jorge\Desktop\C#\WalletApp_API\src\WalletApp.Infrastructure\bin\Debug\net10.0\WalletApp.Security.dll
 C:\Users\Jorge\Desktop\C#\WalletApp_API\src\WalletApp.Infrastructure\bin\Debug\net10.0\WalletApp.Shared.dll
 C:\Users\Jorge\Desktop\C#\WalletApp_API\src\WalletApp.Infrastructure\bin\Debug\net10.0\WalletApp.Application.pdb
 C:\Users\Jorge\Desktop\C#\WalletApp_API\src\WalletApp.Infrastructure\bin\Debug\net10.0\WalletApp.Domain.pdb
-C:\Users\Jorge\Desktop\C#\WalletApp_API\src\WalletApp.Infrastructure\bin\Debug\net10.0\WalletApp.Security.pdb
 C:\Users\Jorge\Desktop\C#\WalletApp_API\src\WalletApp.Infrastructure\bin\Debug\net10.0\WalletApp.Shared.pdb
 C:\Users\Jorge\Desktop\C#\WalletApp_API\src\WalletApp.Infrastructure\obj\Debug\net10.0\WalletApp.Infrastructure.csproj.AssemblyReference.cache
 C:\Users\Jorge\Desktop\C#\WalletApp_API\src\WalletApp.Infrastructure\obj\Debug\net10.0\WalletApp.Infrastructure.GeneratedMSBuildEditorConfig.editorconfig

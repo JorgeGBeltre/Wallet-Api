@@ -1,5 +1,6 @@
 using MediatR;
 using WalletApp.Application.DTOs;
+using WalletApp.Application.Interfaces;
 using WalletApp.Domain.Entities;
 using WalletApp.Domain.Interfaces;
 using WalletApp.Shared;
@@ -13,6 +14,7 @@ internal sealed class LoginCommandHandler : IRequestHandler<LoginCommand, Result
     private readonly IArgon2Service _argon2Service;
     private readonly ITokenService _tokenService;
     private readonly IOtpService _otpService;
+    private readonly IOtpNotificationService _otpNotificationService;
     private readonly IUnitOfWork _unitOfWork;
 
     public LoginCommandHandler(
@@ -21,6 +23,7 @@ internal sealed class LoginCommandHandler : IRequestHandler<LoginCommand, Result
         IArgon2Service argon2Service,
         ITokenService tokenService,
         IOtpService otpService,
+        IOtpNotificationService otpNotificationService,
         IUnitOfWork unitOfWork)
     {
         _userRepository = userRepository;
@@ -28,6 +31,7 @@ internal sealed class LoginCommandHandler : IRequestHandler<LoginCommand, Result
         _argon2Service = argon2Service;
         _tokenService = tokenService;
         _otpService = otpService;
+        _otpNotificationService = otpNotificationService;
         _unitOfWork = unitOfWork;
     }
 
@@ -58,7 +62,7 @@ internal sealed class LoginCommandHandler : IRequestHandler<LoginCommand, Result
         if (!user.IsActive)
         {
             var otp = await _otpService.GenerateOtpAsync(user.Id, Domain.Enums.OtpPurpose.AccountActivation, request.IpAddress);
-            Console.WriteLine($"[SIMULATION] Re-sent Activation OTP for {user.Email}: {otp}");
+            await _otpNotificationService.SendOtpAsync(user.Email, user.Phone, otp, Domain.Enums.OtpPurpose.AccountActivation);
             return new Error("Auth.AccountInactive", "Account is inactive. An activation OTP was sent.");
         }
 
