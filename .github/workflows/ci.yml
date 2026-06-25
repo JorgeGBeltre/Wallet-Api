@@ -44,7 +44,7 @@ jobs:
       - name: Build Docker Image
         uses: docker/build-push-action@v5
         with:
-          context: .
+          context: ./src
           file: src/WalletApp.API/Dockerfile
           push: false
           tags: walletapp_api:latest
