@@ -21,8 +21,8 @@ services:
     image: walletapp_api:latest
     container_name: walletapp_api
     build:
-      context: .
-      dockerfile: src/WalletApp.API/Dockerfile
+      context: ./src
+      dockerfile: WalletApp.API/Dockerfile
     restart: always
     ports:
       - "8080:8080"
