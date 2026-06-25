@@ -10,7 +10,7 @@ namespace WalletApp.Infrastructure.Data.Repositories
 {
     public class WalletRepository : Repository<Wallet>, IWalletRepository
     {
-        public WalletRepository(AppDbContext context) : base(context)
+        public WalletRepository(ApplicationDbContext context) : base(context)
         {
         }
 

@@ -1,10 +1,12 @@
 using System;
+using WalletApp.Domain.Primitives;
 
 namespace WalletApp.Domain.Entities
 {
-    public class Card
+    public class Card : AuditableEntity
     {
-        public Guid Id { get; set; } = Guid.NewGuid();
+        public Card() : base(Guid.NewGuid()) { }
+
         public Guid UserId { get; set; }
         public virtual User User { get; set; } = null!;
 
@@ -19,6 +21,5 @@ namespace WalletApp.Domain.Entities
         public string BillingAddress { get; set; } = string.Empty;
         public bool IsDefault { get; set; } = false;
         public bool IsActive { get; set; } = true;
-        public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     }
 }

@@ -1,8 +1,8 @@
 {
   "version": 2,
-  "dgSpecHash": "BFKLhXhYWro=",
+  "dgSpecHash": "k8QzkEyH/VQ=",
   "success": true,
-  "projectFilePath": "C:\\Users\\Jorge\\Desktop\\Wallet-App\\WalletApp_API\\tests\\WalletApp.IntegrationTests\\WalletApp.IntegrationTests.csproj",
+  "projectFilePath": "C:\\Users\\Jorge\\Desktop\\C#\\WalletApp_API\\tests\\WalletApp.IntegrationTests\\WalletApp.IntegrationTests.csproj",
   "expectedPackageFiles": [
     "C:\\Users\\Jorge\\.nuget\\packages\\adraffy.ensnormalize\\0.3.1\\adraffy.ensnormalize.0.3.1.nupkg.sha512",
     "C:\\Users\\Jorge\\.nuget\\packages\\aspnetcore.healthchecks.npgsql\\9.0.0\\aspnetcore.healthchecks.npgsql.9.0.0.nupkg.sha512",

@@ -4,7 +4,7 @@ using WalletApp.Domain.Primitives;
 
 namespace WalletApp.Domain.Entities
 {
-    public class Transaction : Entity
+    public class Transaction : AuditableEntity
     {
         public Transaction() : base(Guid.NewGuid()) { }
 
@@ -24,7 +24,6 @@ namespace WalletApp.Domain.Entities
         public decimal? HtgAmount { get; set; }
         public decimal? ExchangeRate { get; set; }
         public string? Metadata { get; set; } // JSON metadata
-        public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
         public DateTime? ConfirmedAt { get; set; }
     }
 }

@@ -9,7 +9,7 @@ namespace WalletApp.Infrastructure.Data.Repositories
 {
     public class UserSessionRepository : Repository<UserSession>, IUserSessionRepository
     {
-        public UserSessionRepository(AppDbContext context) : base(context)
+        public UserSessionRepository(ApplicationDbContext context) : base(context)
         {
         }
 

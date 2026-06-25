@@ -10,7 +10,7 @@ namespace WalletApp.Infrastructure.Data.Repositories
 {
     public class OtpCodeRepository : Repository<OtpCode>, IOtpCodeRepository
     {
-        public OtpCodeRepository(AppDbContext context) : base(context)
+        public OtpCodeRepository(ApplicationDbContext context) : base(context)
         {
         }
 

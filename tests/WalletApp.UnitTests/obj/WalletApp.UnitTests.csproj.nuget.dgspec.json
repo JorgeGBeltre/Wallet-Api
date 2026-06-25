@@ -1,17 +1,17 @@
 {
   "format": 1,
   "restore": {
-    "C:\\Users\\Jorge\\Desktop\\Wallet-App\\WalletApp_API\\tests\\WalletApp.UnitTests\\WalletApp.UnitTests.csproj": {}
+    "C:\\Users\\Jorge\\Desktop\\C#\\WalletApp_API\\tests\\WalletApp.UnitTests\\WalletApp.UnitTests.csproj": {}
   },
   "projects": {
-    "C:\\Users\\Jorge\\Desktop\\Wallet-App\\WalletApp_API\\src\\WalletApp.Application\\WalletApp.Application.csproj": {
+    "C:\\Users\\Jorge\\Desktop\\C#\\WalletApp_API\\src\\WalletApp.Application\\WalletApp.Application.csproj": {
       "version": "1.0.0",
       "restore": {
-        "projectUniqueName": "C:\\Users\\Jorge\\Desktop\\Wallet-App\\WalletApp_API\\src\\WalletApp.Application\\WalletApp.Application.csproj",
+        "projectUniqueName": "C:\\Users\\Jorge\\Desktop\\C#\\WalletApp_API\\src\\WalletApp.Application\\WalletApp.Application.csproj",
         "projectName": "WalletApp.Application",
-        "projectPath": "C:\\Users\\Jorge\\Desktop\\Wallet-App\\WalletApp_API\\src\\WalletApp.Application\\WalletApp.Application.csproj",
+        "projectPath": "C:\\Users\\Jorge\\Desktop\\C#\\WalletApp_API\\src\\WalletApp.Application\\WalletApp.Application.csproj",
         "packagesPath": "C:\\Users\\Jorge\\.nuget\\packages\\",
-        "outputPath": "C:\\Users\\Jorge\\Desktop\\Wallet-App\\WalletApp_API\\src\\WalletApp.Application\\obj\\",
+        "outputPath": "C:\\Users\\Jorge\\Desktop\\C#\\WalletApp_API\\src\\WalletApp.Application\\obj\\",
         "projectStyle": "PackageReference",
         "fallbackFolders": [
           "C:\\Program Files (x86)\\Microsoft Visual Studio\\Shared\\NuGetPackages"
@@ -34,11 +34,11 @@
             "framework": "net10.0",
             "targetAlias": "net10.0",
             "projectReferences": {
-              "C:\\Users\\Jorge\\Desktop\\Wallet-App\\WalletApp_API\\src\\WalletApp.Domain\\WalletApp.Domain.csproj": {
-                "projectPath": "C:\\Users\\Jorge\\Desktop\\Wallet-App\\WalletApp_API\\src\\WalletApp.Domain\\WalletApp.Domain.csproj"
+              "C:\\Users\\Jorge\\Desktop\\C#\\WalletApp_API\\src\\WalletApp.Domain\\WalletApp.Domain.csproj": {
+                "projectPath": "C:\\Users\\Jorge\\Desktop\\C#\\WalletApp_API\\src\\WalletApp.Domain\\WalletApp.Domain.csproj"
               },
-              "C:\\Users\\Jorge\\Desktop\\Wallet-App\\WalletApp_API\\src\\WalletApp.Shared\\WalletApp.Shared.csproj": {
-                "projectPath": "C:\\Users\\Jorge\\Desktop\\Wallet-App\\WalletApp_API\\src\\WalletApp.Shared\\WalletApp.Shared.csproj"
+              "C:\\Users\\Jorge\\Desktop\\C#\\WalletApp_API\\src\\WalletApp.Shared\\WalletApp.Shared.csproj": {
+                "projectPath": "C:\\Users\\Jorge\\Desktop\\C#\\WalletApp_API\\src\\WalletApp.Shared\\WalletApp.Shared.csproj"
               }
             }
           }
@@ -415,14 +415,14 @@
         }
       }
     },
-    "C:\\Users\\Jorge\\Desktop\\Wallet-App\\WalletApp_API\\src\\WalletApp.Domain\\WalletApp.Domain.csproj": {
+    "C:\\Users\\Jorge\\Desktop\\C#\\WalletApp_API\\src\\WalletApp.Domain\\WalletApp.Domain.csproj": {
       "version": "1.0.0",
       "restore": {
-        "projectUniqueName": "C:\\Users\\Jorge\\Desktop\\Wallet-App\\WalletApp_API\\src\\WalletApp.Domain\\WalletApp.Domain.csproj",
+        "projectUniqueName": "C:\\Users\\Jorge\\Desktop\\C#\\WalletApp_API\\src\\WalletApp.Domain\\WalletApp.Domain.csproj",
         "projectName": "WalletApp.Domain",
-        "projectPath": "C:\\Users\\Jorge\\Desktop\\Wallet-App\\WalletApp_API\\src\\WalletApp.Domain\\WalletApp.Domain.csproj",
+        "projectPath": "C:\\Users\\Jorge\\Desktop\\C#\\WalletApp_API\\src\\WalletApp.Domain\\WalletApp.Domain.csproj",
         "packagesPath": "C:\\Users\\Jorge\\.nuget\\packages\\",
-        "outputPath": "C:\\Users\\Jorge\\Desktop\\Wallet-App\\WalletApp_API\\src\\WalletApp.Domain\\obj\\",
+        "outputPath": "C:\\Users\\Jorge\\Desktop\\C#\\WalletApp_API\\src\\WalletApp.Domain\\obj\\",
         "projectStyle": "PackageReference",
         "fallbackFolders": [
           "C:\\Program Files (x86)\\Microsoft Visual Studio\\Shared\\NuGetPackages"
@@ -445,8 +445,8 @@
             "framework": "net10.0",
             "targetAlias": "net10.0",
             "projectReferences": {
-              "C:\\Users\\Jorge\\Desktop\\Wallet-App\\WalletApp_API\\src\\WalletApp.Shared\\WalletApp.Shared.csproj": {
-                "projectPath": "C:\\Users\\Jorge\\Desktop\\Wallet-App\\WalletApp_API\\src\\WalletApp.Shared\\WalletApp.Shared.csproj"
+              "C:\\Users\\Jorge\\Desktop\\C#\\WalletApp_API\\src\\WalletApp.Shared\\WalletApp.Shared.csproj": {
+                "projectPath": "C:\\Users\\Jorge\\Desktop\\C#\\WalletApp_API\\src\\WalletApp.Shared\\WalletApp.Shared.csproj"
               }
             }
           }
@@ -783,14 +783,14 @@
         }
       }
     },
-    "C:\\Users\\Jorge\\Desktop\\Wallet-App\\WalletApp_API\\src\\WalletApp.Shared\\WalletApp.Shared.csproj": {
+    "C:\\Users\\Jorge\\Desktop\\C#\\WalletApp_API\\src\\WalletApp.Shared\\WalletApp.Shared.csproj": {
       "version": "1.0.0",
       "restore": {
-        "projectUniqueName": "C:\\Users\\Jorge\\Desktop\\Wallet-App\\WalletApp_API\\src\\WalletApp.Shared\\WalletApp.Shared.csproj",
+        "projectUniqueName": "C:\\Users\\Jorge\\Desktop\\C#\\WalletApp_API\\src\\WalletApp.Shared\\WalletApp.Shared.csproj",
         "projectName": "WalletApp.Shared",
-        "projectPath": "C:\\Users\\Jorge\\Desktop\\Wallet-App\\WalletApp_API\\src\\WalletApp.Shared\\WalletApp.Shared.csproj",
+        "projectPath": "C:\\Users\\Jorge\\Desktop\\C#\\WalletApp_API\\src\\WalletApp.Shared\\WalletApp.Shared.csproj",
         "packagesPath": "C:\\Users\\Jorge\\.nuget\\packages\\",
-        "outputPath": "C:\\Users\\Jorge\\Desktop\\Wallet-App\\WalletApp_API\\src\\WalletApp.Shared\\obj\\",
+        "outputPath": "C:\\Users\\Jorge\\Desktop\\C#\\WalletApp_API\\src\\WalletApp.Shared\\obj\\",
         "projectStyle": "PackageReference",
         "fallbackFolders": [
           "C:\\Program Files (x86)\\Microsoft Visual Studio\\Shared\\NuGetPackages"
@@ -1143,14 +1143,14 @@
         }
       }
     },
-    "C:\\Users\\Jorge\\Desktop\\Wallet-App\\WalletApp_API\\tests\\WalletApp.UnitTests\\WalletApp.UnitTests.csproj": {
+    "C:\\Users\\Jorge\\Desktop\\C#\\WalletApp_API\\tests\\WalletApp.UnitTests\\WalletApp.UnitTests.csproj": {
       "version": "1.0.0",
       "restore": {
-        "projectUniqueName": "C:\\Users\\Jorge\\Desktop\\Wallet-App\\WalletApp_API\\tests\\WalletApp.UnitTests\\WalletApp.UnitTests.csproj",
+        "projectUniqueName": "C:\\Users\\Jorge\\Desktop\\C#\\WalletApp_API\\tests\\WalletApp.UnitTests\\WalletApp.UnitTests.csproj",
         "projectName": "WalletApp.UnitTests",
-        "projectPath": "C:\\Users\\Jorge\\Desktop\\Wallet-App\\WalletApp_API\\tests\\WalletApp.UnitTests\\WalletApp.UnitTests.csproj",
+        "projectPath": "C:\\Users\\Jorge\\Desktop\\C#\\WalletApp_API\\tests\\WalletApp.UnitTests\\WalletApp.UnitTests.csproj",
         "packagesPath": "C:\\Users\\Jorge\\.nuget\\packages\\",
-        "outputPath": "C:\\Users\\Jorge\\Desktop\\Wallet-App\\WalletApp_API\\tests\\WalletApp.UnitTests\\obj\\",
+        "outputPath": "C:\\Users\\Jorge\\Desktop\\C#\\WalletApp_API\\tests\\WalletApp.UnitTests\\obj\\",
         "projectStyle": "PackageReference",
         "fallbackFolders": [
           "C:\\Program Files (x86)\\Microsoft Visual Studio\\Shared\\NuGetPackages"
@@ -1173,14 +1173,14 @@
             "framework": "net10.0",
             "targetAlias": "net10.0",
             "projectReferences": {
-              "C:\\Users\\Jorge\\Desktop\\Wallet-App\\WalletApp_API\\src\\WalletApp.Application\\WalletApp.Application.csproj": {
-                "projectPath": "C:\\Users\\Jorge\\Desktop\\Wallet-App\\WalletApp_API\\src\\WalletApp.Application\\WalletApp.Application.csproj"
+              "C:\\Users\\Jorge\\Desktop\\C#\\WalletApp_API\\src\\WalletApp.Application\\WalletApp.Application.csproj": {
+                "projectPath": "C:\\Users\\Jorge\\Desktop\\C#\\WalletApp_API\\src\\WalletApp.Application\\WalletApp.Application.csproj"
               },
-              "C:\\Users\\Jorge\\Desktop\\Wallet-App\\WalletApp_API\\src\\WalletApp.Domain\\WalletApp.Domain.csproj": {
-                "projectPath": "C:\\Users\\Jorge\\Desktop\\Wallet-App\\WalletApp_API\\src\\WalletApp.Domain\\WalletApp.Domain.csproj"
+              "C:\\Users\\Jorge\\Desktop\\C#\\WalletApp_API\\src\\WalletApp.Domain\\WalletApp.Domain.csproj": {
+                "projectPath": "C:\\Users\\Jorge\\Desktop\\C#\\WalletApp_API\\src\\WalletApp.Domain\\WalletApp.Domain.csproj"
               },
-              "C:\\Users\\Jorge\\Desktop\\Wallet-App\\WalletApp_API\\src\\WalletApp.Shared\\WalletApp.Shared.csproj": {
-                "projectPath": "C:\\Users\\Jorge\\Desktop\\Wallet-App\\WalletApp_API\\src\\WalletApp.Shared\\WalletApp.Shared.csproj"
+              "C:\\Users\\Jorge\\Desktop\\C#\\WalletApp_API\\src\\WalletApp.Shared\\WalletApp.Shared.csproj": {
+                "projectPath": "C:\\Users\\Jorge\\Desktop\\C#\\WalletApp_API\\src\\WalletApp.Shared\\WalletApp.Shared.csproj"
               }
             }
           }

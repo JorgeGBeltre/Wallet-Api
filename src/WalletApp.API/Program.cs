@@ -7,9 +7,11 @@ using Scalar.AspNetCore;
 using Serilog;
 using System.Text;
 using WalletApp.API.Middleware;
+using WalletApp.API.Services;
 using WalletApp.Application;
 using WalletApp.Application.Interfaces;
 using WalletApp.Application.Services;
+using WalletApp.Domain.Interfaces;
 using WalletApp.Infrastructure;
 
 // ─── Bootstrap Serilog ────────────────────────────────────────────────────────
@@ -43,6 +45,10 @@ try
     // ─── Application + Infrastructure Layers ─────────────────────────────────
     builder.Services.AddApplication();
     builder.Services.AddInfrastructure(builder.Configuration);
+
+    // ─── Current User Provider ────────────────────────────────────────────────
+    builder.Services.AddHttpContextAccessor();
+    builder.Services.AddScoped<ICurrentUserProvider, CurrentUserProvider>();
 
     // ─── Application Services (registered in Application layer DI) ──────────
     builder.Services.AddScoped<IAuthService, AuthService>();
