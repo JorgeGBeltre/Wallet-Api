@@ -351,26 +351,6 @@
         "tags": [
           "Kyc"
         ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/KycWebhookPayload"
-              }
-            },
-            "text/json": {
-              "schema": {
-                "$ref": "#/components/schemas/KycWebhookPayload"
-              }
-            },
-            "application/*+json": {
-              "schema": {
-                "$ref": "#/components/schemas/KycWebhookPayload"
-              }
-            }
-          },
-          "required": true
-        },
         "responses": {
           "200": {
             "description": "OK"
@@ -447,20 +427,6 @@
         "tags": [
           "PayPal"
         ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": { }
-            },
-            "text/json": {
-              "schema": { }
-            },
-            "application/*+json": {
-              "schema": { }
-            }
-          },
-          "required": true
-        },
         "responses": {
           "200": {
             "description": "OK"
@@ -664,23 +630,6 @@
             ]
           },
           "selfieBase64": {
-            "type": "string"
-          }
-        }
-      },
-      "KycWebhookPayload": {
-        "type": "object",
-        "properties": {
-          "userId": {
-            "type": "string"
-          },
-          "status": {
-            "type": "string"
-          },
-          "reason": {
-            "type": "string"
-          },
-          "signature": {
             "type": "string"
           }
         }
