@@ -1,11 +1,13 @@
 using System;
 using WalletApp.Domain.Enums;
+using WalletApp.Domain.Primitives;
 
 namespace WalletApp.Domain.Entities
 {
-    public class OtpCode
+    public class OtpCode : AuditableEntity
     {
-        public Guid Id { get; set; } = Guid.NewGuid();
+        public OtpCode() : base(Guid.NewGuid()) { }
+
         public Guid UserId { get; set; }
         public virtual User User { get; set; } = null!;
         public string CodeHash { get; set; } = string.Empty; // BCrypt hash of the 6-digit OTP
@@ -15,6 +17,5 @@ namespace WalletApp.Domain.Entities
         public int Attempts { get; set; } = 0;
         public int MaxAttempts { get; set; } = 3;
         public string? IpAddress { get; set; }
-        public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     }
 }

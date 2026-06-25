@@ -1,10 +1,12 @@
 using System;
+using WalletApp.Domain.Primitives;
 
 namespace WalletApp.Domain.Entities
 {
-    public class UserSession
+    public class UserSession : AuditableEntity
     {
-        public Guid Id { get; set; } = Guid.NewGuid();
+        public UserSession() : base(Guid.NewGuid()) { }
+
         public Guid UserId { get; set; }
         public virtual User User { get; set; } = null!;
         public string RefreshTokenHash { get; set; } = string.Empty;
@@ -13,7 +15,6 @@ namespace WalletApp.Domain.Entities
         public string? IpAddress { get; set; }
         public bool IsActive { get; set; } = true;
         public DateTime ExpiresAt { get; set; }
-        public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
         public DateTime LastUsedAt { get; set; } = DateTime.UtcNow;
     }
 }

@@ -20,13 +20,13 @@ public static class DependencyInjection
         IConfiguration configuration)
     {
         // ─── Database ──────────────────────────────────────────────────────────
-        services.AddDbContext<AppDbContext>(options =>
+        services.AddDbContext<ApplicationDbContext>(options =>
             options.UseNpgsql(
                 configuration.GetConnectionString("DefaultConnection"),
                 b => b.MigrationsAssembly("WalletApp.Infrastructure")));
 
-        // Register AppDbContext also as IUnitOfWork (same scoped instance)
-        services.AddScoped<IUnitOfWork>(sp => sp.GetRequiredService<AppDbContext>());
+        // Register UnitOfWork (which uses ApplicationDbContext)
+        services.AddScoped<IUnitOfWork, UnitOfWork>();
 
         // ─── Repositories ──────────────────────────────────────────────────────
         services.AddScoped<IUserRepository, UserRepository>();

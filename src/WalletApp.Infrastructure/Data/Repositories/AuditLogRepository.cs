@@ -10,7 +10,7 @@ namespace WalletApp.Infrastructure.Data.Repositories
 {
     public class AuditLogRepository : Repository<AuditLog>, IAuditLogRepository
     {
-        public AuditLogRepository(AppDbContext context) : base(context)
+        public AuditLogRepository(ApplicationDbContext context) : base(context)
         {
         }
 

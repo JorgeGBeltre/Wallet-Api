@@ -10,9 +10,9 @@ namespace WalletApp.Infrastructure.Data.Repositories
 {
     public class Repository<T> : IRepository<T> where T : class
     {
-        protected readonly AppDbContext _context;
+        protected readonly ApplicationDbContext _context;
 
-        public Repository(AppDbContext context)
+        public Repository(ApplicationDbContext context)
         {
             _context = context;
         }

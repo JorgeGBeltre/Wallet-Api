@@ -4,7 +4,7 @@ using WalletApp.Domain.Primitives;
 
 namespace WalletApp.Domain.Entities
 {
-    public class User : Entity
+    public class User : AuditableEntity
     {
         public User() : base(Guid.NewGuid()) { }
 
@@ -21,13 +21,12 @@ namespace WalletApp.Domain.Entities
         public DateTime? LockedUntil { get; set; }
         public DateTime? LastLoginAt { get; set; }
         public string? LastLoginIp { get; set; }
-        public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
-        public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
 
         // Navigation properties
         public virtual ICollection<Wallet> Wallets { get; set; } = new List<Wallet>();
         public virtual ICollection<UserSession> Sessions { get; set; } = new List<UserSession>();
         public virtual ICollection<OtpCode> OtpCodes { get; set; } = new List<OtpCode>();
         public virtual ICollection<Card> Cards { get; set; } = new List<Card>();
+        public virtual ICollection<UserRole> UserRoles { get; set; } = new List<UserRole>();
     }
 }

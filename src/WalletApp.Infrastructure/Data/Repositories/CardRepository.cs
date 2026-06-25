@@ -10,7 +10,7 @@ namespace WalletApp.Infrastructure.Data.Repositories
 {
     public class CardRepository : Repository<Card>, ICardRepository
     {
-        public CardRepository(AppDbContext context) : base(context)
+        public CardRepository(ApplicationDbContext context) : base(context)
         {
         }
 
