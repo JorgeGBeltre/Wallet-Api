@@ -135,7 +135,7 @@ WalletApp.slnx
 
 ---
 
-## Detailed Workflows (Step-by-Step)
+## Detailed Workflows
 
 ### 1. User Registration & Activation Flow
 
