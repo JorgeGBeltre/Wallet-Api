@@ -11,7 +11,7 @@ using WalletApp.Application.DTOs;
 namespace WalletApp.API.Controllers;
 
 [ApiController]
-[Route("api/[controller]")]
+[Route("api/v1/[controller]")]
 [Authorize]
 public sealed class KycController : ControllerBase
 {

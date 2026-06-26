@@ -10,7 +10,7 @@ using WalletApp.Application.Interfaces;
 namespace WalletApp.API.Controllers
 {
     [ApiController]
-    [Route("api/[controller]")]
+    [Route("api/v1/[controller]")]
     public class PayPalController : ControllerBase
     {
         private readonly IPayPalService _payPalService;

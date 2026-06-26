@@ -11,7 +11,7 @@ using WalletApp.Application.Remittance.Queries.GetRemittanceHistory;
 namespace WalletApp.API.Controllers;
 
 [ApiController]
-[Route("api/[controller]")]
+[Route("api/v1/[controller]")]
 [Authorize]
 public sealed class RemittanceController : ControllerBase
 {

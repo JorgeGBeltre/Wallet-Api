@@ -1,5 +1,6 @@
 using MediatR;
 using WalletApp.Shared;
+using WalletApp.Application.DTOs;
 
 namespace WalletApp.Application.Auth.Commands.Register;
 
@@ -7,6 +8,4 @@ public sealed record RegisterUserCommand(
     string Email,
     string Password,
     string FullName,
-    string Phone) : IRequest<Result<RegisterUserResponse>>;
-
-public sealed record RegisterUserResponse(string Email, string FullName, string Message);
+    string Phone) : IRequest<Result<AuthResponse>>;

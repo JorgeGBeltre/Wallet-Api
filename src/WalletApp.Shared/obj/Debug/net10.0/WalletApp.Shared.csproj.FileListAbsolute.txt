@@ -23,3 +23,4 @@ C:\Users\Jorge\Desktop\C#\WalletApp_API\src\WalletApp.Shared\obj\Debug\net10.0\W
 C:\Users\Jorge\Desktop\C#\WalletApp_API\src\WalletApp.Shared\obj\Debug\net10.0\refint\WalletApp.Shared.dll
 C:\Users\Jorge\Desktop\C#\WalletApp_API\src\WalletApp.Shared\obj\Debug\net10.0\WalletApp.Shared.pdb
 C:\Users\Jorge\Desktop\C#\WalletApp_API\src\WalletApp.Shared\obj\Debug\net10.0\ref\WalletApp.Shared.dll
+C:\Users\Jorge\Desktop\Wallet-App\WalletApp_API\src\WalletApp.Shared\obj\Debug\net10.0\WalletApp.Shared.sourcelink.json

@@ -1,7 +1,7 @@
 {
-  "WalletApp.API, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null": "C:\\Users\\Jorge\\Desktop\\C#\\WalletApp_API\\src\\WalletApp.API",
-  "WalletApp.Application, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null": "C:\\Users\\Jorge\\Desktop\\C#\\WalletApp_API\\src\\WalletApp.Application",
-  "WalletApp.Domain, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null": "C:\\Users\\Jorge\\Desktop\\C#\\WalletApp_API\\src\\WalletApp.Domain",
-  "WalletApp.Infrastructure, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null": "C:\\Users\\Jorge\\Desktop\\C#\\WalletApp_API\\src\\WalletApp.Infrastructure",
-  "WalletApp.Shared, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null": "C:\\Users\\Jorge\\Desktop\\C#\\WalletApp_API\\src\\WalletApp.Shared"
+  "WalletApp.API, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null": "C:\\Users\\Jorge\\Desktop\\Wallet-App\\WalletApp_API\\src\\WalletApp.API",
+  "WalletApp.Application, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null": "C:\\Users\\Jorge\\Desktop\\Wallet-App\\WalletApp_API\\src\\WalletApp.Application",
+  "WalletApp.Domain, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null": "C:\\Users\\Jorge\\Desktop\\Wallet-App\\WalletApp_API\\src\\WalletApp.Domain",
+  "WalletApp.Infrastructure, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null": "C:\\Users\\Jorge\\Desktop\\Wallet-App\\WalletApp_API\\src\\WalletApp.Infrastructure",
+  "WalletApp.Shared, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null": "C:\\Users\\Jorge\\Desktop\\Wallet-App\\WalletApp_API\\src\\WalletApp.Shared"
 }

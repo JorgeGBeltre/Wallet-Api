@@ -74,6 +74,6 @@ internal sealed class RefreshTokenCommandHandler : IRequestHandler<RefreshTokenC
         await _sessionRepository.AddAsync(newSession);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
 
-        return new AuthResponse(true, newAccessToken, newRefreshToken, user.Email, user.FullName, null);
+        return new AuthResponse(true, newAccessToken, newRefreshToken, user.Email, user.FullName, null, user.Id, user.KycStatus);
     }
 }

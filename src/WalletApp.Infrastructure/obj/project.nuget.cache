@@ -1,8 +1,8 @@
 {
   "version": 2,
-  "dgSpecHash": "WlpK6NE49Q8=",
+  "dgSpecHash": "/ZMeu83AHP4=",
   "success": true,
-  "projectFilePath": "C:\\Users\\Jorge\\Desktop\\C#\\WalletApp_API\\src\\WalletApp.Infrastructure\\WalletApp.Infrastructure.csproj",
+  "projectFilePath": "C:\\Users\\Jorge\\Desktop\\Wallet-App\\WalletApp_API\\src\\WalletApp.Infrastructure\\WalletApp.Infrastructure.csproj",
   "expectedPackageFiles": [
     "C:\\Users\\Jorge\\.nuget\\packages\\adraffy.ensnormalize\\0.3.1\\adraffy.ensnormalize.0.3.1.nupkg.sha512",
     "C:\\Users\\Jorge\\.nuget\\packages\\azure.core\\1.59.0\\azure.core.1.59.0.nupkg.sha512",

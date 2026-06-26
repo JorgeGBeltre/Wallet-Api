@@ -8,11 +8,9 @@ C:\Users\Jorge\Desktop\Wallet-App\WalletApp_API\src\WalletApp.Infrastructure\bin
 C:\Users\Jorge\Desktop\Wallet-App\WalletApp_API\src\WalletApp.Infrastructure\bin\Debug\net10.0\WalletApp.Infrastructure.pdb
 C:\Users\Jorge\Desktop\Wallet-App\WalletApp_API\src\WalletApp.Infrastructure\bin\Debug\net10.0\WalletApp.Application.dll
 C:\Users\Jorge\Desktop\Wallet-App\WalletApp_API\src\WalletApp.Infrastructure\bin\Debug\net10.0\WalletApp.Domain.dll
-C:\Users\Jorge\Desktop\Wallet-App\WalletApp_API\src\WalletApp.Infrastructure\bin\Debug\net10.0\WalletApp.Security.dll
 C:\Users\Jorge\Desktop\Wallet-App\WalletApp_API\src\WalletApp.Infrastructure\bin\Debug\net10.0\WalletApp.Shared.dll
 C:\Users\Jorge\Desktop\Wallet-App\WalletApp_API\src\WalletApp.Infrastructure\bin\Debug\net10.0\WalletApp.Application.pdb
 C:\Users\Jorge\Desktop\Wallet-App\WalletApp_API\src\WalletApp.Infrastructure\bin\Debug\net10.0\WalletApp.Domain.pdb
-C:\Users\Jorge\Desktop\Wallet-App\WalletApp_API\src\WalletApp.Infrastructure\bin\Debug\net10.0\WalletApp.Security.pdb
 C:\Users\Jorge\Desktop\Wallet-App\WalletApp_API\src\WalletApp.Infrastructure\bin\Debug\net10.0\WalletApp.Shared.pdb
 C:\Users\Jorge\Desktop\Wallet-App\WalletApp_API\src\WalletApp.Infrastructure\obj\Debug\net10.0\WalletAp.94FF25BA.Up2Date
 C:\Users\Jorge\Desktop\Wallet-App\WalletApp_API\src\WalletApp.Infrastructure\obj\Debug\net10.0\WalletApp.Infrastructure.dll
@@ -39,3 +37,4 @@ C:\Users\Jorge\Desktop\C#\WalletApp_API\src\WalletApp.Infrastructure\obj\Debug\n
 C:\Users\Jorge\Desktop\C#\WalletApp_API\src\WalletApp.Infrastructure\obj\Debug\net10.0\refint\WalletApp.Infrastructure.dll
 C:\Users\Jorge\Desktop\C#\WalletApp_API\src\WalletApp.Infrastructure\obj\Debug\net10.0\WalletApp.Infrastructure.pdb
 C:\Users\Jorge\Desktop\C#\WalletApp_API\src\WalletApp.Infrastructure\obj\Debug\net10.0\ref\WalletApp.Infrastructure.dll
+C:\Users\Jorge\Desktop\Wallet-App\WalletApp_API\src\WalletApp.Infrastructure\obj\Debug\net10.0\WalletApp.Infrastructure.sourcelink.json

@@ -73,7 +73,7 @@ public class AuthService : IAuthService
         var otp = await _otpService.GenerateOtpAsync(user.Id, Domain.Enums.OtpPurpose.AccountActivation);
         await _otpNotificationService.SendOtpAsync(user.Email, user.Phone, otp, Domain.Enums.OtpPurpose.AccountActivation);
 
-        return new AuthResponse(true, null, null, user.Email, user.FullName, null);
+        return new AuthResponse(true, null, null, user.Email, user.FullName, null, user.Id, user.KycStatus);
     }
 
     public async Task<AuthResponse> ActivateAsync(ActivateRequest request)
@@ -101,7 +101,7 @@ public class AuthService : IAuthService
         await _sessionRepository.AddAsync(session);
         await _unitOfWork.SaveChangesAsync();
 
-        return new AuthResponse(true, token, refreshToken, user.Email, user.FullName, null);
+        return new AuthResponse(true, token, refreshToken, user.Email, user.FullName, null, user.Id, user.KycStatus);
     }
 
     public async Task<AuthResponse> LoginAsync(LoginRequest request, string ipAddress)
@@ -147,7 +147,7 @@ public class AuthService : IAuthService
         await _sessionRepository.AddAsync(session);
         await _unitOfWork.SaveChangesAsync();
 
-        return new AuthResponse(true, token, refreshToken, user.Email, user.FullName, null);
+        return new AuthResponse(true, token, refreshToken, user.Email, user.FullName, null, user.Id, user.KycStatus);
     }
 
     public async Task<AuthResponse> GoogleLoginAsync(GoogleLoginRequest request, string ipAddress)
@@ -195,7 +195,7 @@ public class AuthService : IAuthService
             await _sessionRepository.AddAsync(session);
             await _unitOfWork.SaveChangesAsync();
 
-            return new AuthResponse(true, token, refreshToken, user.Email, user.FullName, null);
+            return new AuthResponse(true, token, refreshToken, user.Email, user.FullName, null, user.Id, user.KycStatus);
         }
         catch (Exception ex)
         {
@@ -265,7 +265,7 @@ public class AuthService : IAuthService
             });
             await _unitOfWork.SaveChangesAsync();
 
-            return new AuthResponse(true, newToken, newRefresh, user.Email, user.FullName, null);
+            return new AuthResponse(true, newToken, newRefresh, user.Email, user.FullName, null, user.Id, user.KycStatus);
         }
         catch (Exception ex)
         {

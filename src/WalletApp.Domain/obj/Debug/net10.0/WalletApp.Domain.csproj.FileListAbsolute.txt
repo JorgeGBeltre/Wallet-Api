@@ -29,3 +29,4 @@ C:\Users\Jorge\Desktop\C#\WalletApp_API\src\WalletApp.Domain\obj\Debug\net10.0\W
 C:\Users\Jorge\Desktop\C#\WalletApp_API\src\WalletApp.Domain\obj\Debug\net10.0\refint\WalletApp.Domain.dll
 C:\Users\Jorge\Desktop\C#\WalletApp_API\src\WalletApp.Domain\obj\Debug\net10.0\WalletApp.Domain.pdb
 C:\Users\Jorge\Desktop\C#\WalletApp_API\src\WalletApp.Domain\obj\Debug\net10.0\ref\WalletApp.Domain.dll
+C:\Users\Jorge\Desktop\Wallet-App\WalletApp_API\src\WalletApp.Domain\obj\Debug\net10.0\WalletApp.Domain.sourcelink.json
