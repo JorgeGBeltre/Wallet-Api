@@ -60,6 +60,6 @@ internal sealed class ActivateAccountCommandHandler : IRequestHandler<ActivateAc
         await _sessionRepository.AddAsync(session);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
 
-        return new AuthResponse(true, accessToken, refreshToken, user.Email, user.FullName, null);
+        return new AuthResponse(true, accessToken, refreshToken, user.Email, user.FullName, null, user.Id, user.KycStatus);
     }
 }

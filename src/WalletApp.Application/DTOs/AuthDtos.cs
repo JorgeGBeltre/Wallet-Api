@@ -22,6 +22,8 @@ namespace WalletApp.Application.DTOs
         string? RefreshToken,
         string? Email,
         string? FullName,
-        string? ErrorMessage
+        string? ErrorMessage,
+        Guid? UserId = null,
+        string? KycStatus = null
     );
 }

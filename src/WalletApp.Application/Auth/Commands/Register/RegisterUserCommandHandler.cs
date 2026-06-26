@@ -1,4 +1,5 @@
 using MediatR;
+using WalletApp.Application.DTOs;
 using WalletApp.Application.Interfaces;
 using WalletApp.Domain.Entities;
 using WalletApp.Domain.Enums;
@@ -9,32 +10,32 @@ using WalletApp.Shared;
 namespace WalletApp.Application.Auth.Commands.Register;
 
 internal sealed class RegisterUserCommandHandler
-    : IRequestHandler<RegisterUserCommand, Result<RegisterUserResponse>>
+    : IRequestHandler<RegisterUserCommand, Result<AuthResponse>>
 {
     private readonly IUserRepository _userRepository;
+    private readonly IUserSessionRepository _sessionRepository;
     private readonly IArgon2Service _argon2Service;
-    private readonly IOtpService _otpService;
-    private readonly IOtpNotificationService _otpNotificationService;
+    private readonly ITokenService _tokenService;
     private readonly IWalletService _walletService;
     private readonly IUnitOfWork _unitOfWork;
 
     public RegisterUserCommandHandler(
         IUserRepository userRepository,
+        IUserSessionRepository sessionRepository,
         IArgon2Service argon2Service,
-        IOtpService otpService,
-        IOtpNotificationService otpNotificationService,
+        ITokenService tokenService,
         IWalletService walletService,
         IUnitOfWork unitOfWork)
     {
         _userRepository = userRepository;
+        _sessionRepository = sessionRepository;
         _argon2Service = argon2Service;
-        _otpService = otpService;
-        _otpNotificationService = otpNotificationService;
+        _tokenService = tokenService;
         _walletService = walletService;
         _unitOfWork = unitOfWork;
     }
 
-    public async Task<Result<RegisterUserResponse>> Handle(
+    public async Task<Result<AuthResponse>> Handle(
         RegisterUserCommand request,
         CancellationToken cancellationToken)
     {
@@ -53,7 +54,7 @@ internal sealed class RegisterUserCommandHandler
             FullName = request.FullName,
             PasswordHash = hash,
             PasswordSalt = salt,
-            IsActive = false,
+            IsActive = true, // activated immediately
             KycStatus = "PENDING",
             CreatedAt = DateTime.UtcNow,
             UpdatedAt = DateTime.UtcNow
@@ -68,11 +69,21 @@ internal sealed class RegisterUserCommandHandler
         await _walletService.CreateHdWalletsForUserAsync(user);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
 
-        // Generate activation OTP
-        var otp = await _otpService.GenerateOtpAsync(user.Id, OtpPurpose.AccountActivation);
-        await _otpNotificationService.SendOtpAsync(user.Email, user.Phone, otp, OtpPurpose.AccountActivation);
+        var accessToken = _tokenService.GenerateAccessToken(user);
+        var refreshToken = _tokenService.GenerateRefreshToken();
+        var refreshHash = BCrypt.Net.BCrypt.HashPassword(refreshToken);
 
-        return new RegisterUserResponse(user.Email, user.FullName,
-            "Registration successful. Check your email for the activation OTP.");
+        var session = new UserSession
+        {
+            UserId = user.Id,
+            RefreshTokenHash = refreshHash,
+            IpAddress = "127.0.0.1",
+            ExpiresAt = DateTime.UtcNow.AddDays(7)
+        };
+
+        await _sessionRepository.AddAsync(session);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+
+        return new AuthResponse(true, accessToken, refreshToken, user.Email, user.FullName, null, user.Id, user.KycStatus);
     }
 }

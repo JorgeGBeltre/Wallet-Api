@@ -44,25 +44,17 @@ public sealed class GlobalExceptionMiddleware
             _ => (HttpStatusCode.InternalServerError, "An unexpected error occurred.")
         };
 
-        var problem = new ProblemDetails
-        {
-            Status = (int)statusCode,
-            Title = title,
-            Detail = exception.Message,
-            Instance = context.Request.Path,
-            Type = $"https://httpstatuses.com/{(int)statusCode}"
-        };
+        var envelope = new WalletApp.API.Filters.ApiResponseEnvelope<object>(
+            false,
+            exception.Message,
+            null,
+            new List<string> { title }
+        );
 
-        // Add correlation ID for tracing
-        if (context.Request.Headers.TryGetValue("X-Correlation-Id", out var correlationId))
-        {
-            problem.Extensions["correlationId"] = correlationId.ToString();
-        }
-
-        context.Response.ContentType = "application/problem+json";
+        context.Response.ContentType = "application/json";
         context.Response.StatusCode = (int)statusCode;
 
-        var json = JsonSerializer.Serialize(problem, new JsonSerializerOptions
+        var json = JsonSerializer.Serialize(envelope, new JsonSerializerOptions
         {
             PropertyNamingPolicy = JsonNamingPolicy.CamelCase
         });

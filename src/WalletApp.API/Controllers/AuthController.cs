@@ -13,7 +13,7 @@ using WalletApp.Application.Auth.Commands.ResetPassword;
 namespace WalletApp.API.Controllers;
 
 [ApiController]
-[Route("api/[controller]")]
+[Route("api/v1/[controller]")]
 [EnableRateLimiting("auth")]
 public sealed class AuthController : ControllerBase
 {

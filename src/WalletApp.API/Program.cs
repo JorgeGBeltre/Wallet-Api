@@ -64,7 +64,10 @@ try
     builder.Services.AddScoped<ICardService, CardService>();
 
     // ─── Controllers ──────────────────────────────────────────────────────────
-    builder.Services.AddControllers();
+    builder.Services.AddControllers(options =>
+    {
+        options.Filters.Add<WalletApp.API.Filters.ApiResponseFilter>();
+    });
 
     // ─── JWT Authentication (RS256) ───────────────────────────────────────────
     var jwtSettings = builder.Configuration.GetSection("JwtSettings");
