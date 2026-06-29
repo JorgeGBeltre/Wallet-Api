@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Http.Resilience;
+using StackExchange.Redis;
 using WalletApp.Application.Interfaces;
 using WalletApp.Domain.Interfaces;
 using WalletApp.Infrastructure.Blockchain;
@@ -10,6 +11,7 @@ using WalletApp.Infrastructure.Data.Repositories;
 using WalletApp.Infrastructure.External.MonCash;
 using WalletApp.Infrastructure.External.Notifications;
 using WalletApp.Infrastructure.External.PayPal;
+using WalletApp.Infrastructure.Redis;
 using WalletApp.Infrastructure.Security;
 using WalletApp.Infrastructure.Security.Services;
 
@@ -55,6 +57,22 @@ public static class DependencyInjection
 
         // Register UnitOfWork (which uses ApplicationDbContext)
         services.AddScoped<IUnitOfWork, UnitOfWork>();
+
+        // ─── RET registry (safetix rotating-token P2P transfers) ────────────────
+        // Uses Redis for its native TTL + atomic GETDEL when configured; otherwise
+        // falls back to a process-local store (single-instance dev only).
+        var redisConnection = configuration.GetConnectionString("RedisConnection");
+        if (!string.IsNullOrWhiteSpace(redisConnection))
+        {
+            var redisConfig = ConfigurationOptions.Parse(redisConnection);
+            redisConfig.AbortOnConnectFail = false; // don't crash startup if Redis is briefly down
+            services.AddSingleton<IConnectionMultiplexer>(ConnectionMultiplexer.Connect(redisConfig));
+            services.AddScoped<IRetRegistry, RedisRetRegistry>();
+        }
+        else
+        {
+            services.AddSingleton<IRetRegistry, InMemoryRetRegistry>();
+        }
 
         // Transactional Outbox dispatcher
         services.AddHostedService<OutboxProcessor>();

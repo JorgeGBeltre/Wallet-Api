@@ -2,6 +2,10 @@ using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using System.Security.Claims;
+using WalletApp.Application.DTOs;
+using WalletApp.Application.Wallets.Commands.RegisterRet;
+using WalletApp.Application.Wallets.Commands.RequestTransactionOtp;
+using WalletApp.Application.Wallets.Commands.ResolveRet;
 using WalletApp.Application.Wallets.Commands.SendCrypto;
 using WalletApp.Application.Wallets.Queries.GetBalance;
 using WalletApp.Application.Wallets.Queries.GetWallets;
@@ -33,6 +37,17 @@ public sealed class WalletController : ControllerBase
         return result.IsSuccess ? Ok(result.Value) : BadRequest(result.Error);
     }
 
+    /// <summary>
+    /// Issues a one-time code (delivered via email/SMS) required to confirm a transfer.
+    /// The sender requests it just before calling <c>send</c>.
+    /// </summary>
+    [HttpPost("send/request-otp")]
+    public async Task<IActionResult> RequestSendOtp(CancellationToken ct)
+    {
+        var result = await _sender.Send(new RequestTransactionOtpCommand(CurrentUserId), ct);
+        return result.IsSuccess ? Ok() : BadRequest(result.Error);
+    }
+
     [HttpPost("send")]
     public async Task<IActionResult> SendCrypto([FromBody] SendCryptoRequest request, CancellationToken ct)
     {
@@ -44,7 +59,27 @@ public sealed class WalletController : ControllerBase
             request.OtpCode), ct);
         return result.IsSuccess ? Ok(result.Value) : BadRequest(result.Error);
     }
-}
 
-public sealed record SendCryptoRequest(
-    string BlockchainNetwork, string ToAddress, decimal Amount, string OtpCode);
+    /// <summary>
+    /// Receiver publishes its current rotating Entry Token (RET). Called by the
+    /// receive screen on every 30s rotation so senders can resolve the scanned QR.
+    /// </summary>
+    [HttpPost("ret/register")]
+    public async Task<IActionResult> RegisterRet([FromBody] RegisterRetRequest request, CancellationToken ct)
+    {
+        var result = await _sender.Send(new RegisterRetCommand(CurrentUserId, request.Ret), ct);
+        return result.IsSuccess ? Ok() : BadRequest(result.Error);
+    }
+
+    /// <summary>
+    /// Sender resolves a scanned RET to the recipient's address on the chosen
+    /// network. The RET is single-use and consumed by this call.
+    /// </summary>
+    [HttpPost("ret/resolve")]
+    public async Task<IActionResult> ResolveRet([FromBody] ResolveRetRequest request, CancellationToken ct)
+    {
+        var result = await _sender.Send(
+            new ResolveRetCommand(CurrentUserId, request.Ret, request.BlockchainNetwork), ct);
+        return result.IsSuccess ? Ok(result.Value) : BadRequest(result.Error);
+    }
+}

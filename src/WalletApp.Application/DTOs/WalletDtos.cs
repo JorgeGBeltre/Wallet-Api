@@ -28,6 +28,15 @@ namespace WalletApp.Application.DTOs
         string? TransactionHash,
         string? ErrorMessage);
 
+    public record RegisterRetRequest(string Ret);
+
+    public record ResolveRetRequest(string Ret, string BlockchainNetwork);
+
+    public record ResolveRetResponse(
+        string ToAddress,
+        string BlockchainNetwork,
+        string RecipientName);
+
     public record SwapRequest(
         string FromSymbol,
         string ToSymbol,
