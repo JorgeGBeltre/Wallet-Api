@@ -232,12 +232,19 @@ public class ApplicationDbContext : DbContext, IUnitOfWork
         return await base.SaveChangesAsync(cancellationToken);
     }
 
+    // Fixed, deterministic timestamp for all seeded rows. Using a static value
+    // (instead of the AuditableEntity.CreatedAt = DateTime.UtcNow default) keeps the
+    // model identical on every build, avoiding EF's PendingModelChangesWarning that
+    // otherwise makes Database.Migrate() throw on startup.
+    private static readonly DateTime SeedTimestamp =
+        new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+
     private static void SeedDatabase(ModelBuilder modelBuilder)
     {
         // 1. Seed Roles
-        var adminRole = new Role { Name = "Administrator", Description = "System Administrator with full access" };
-        var userRole = new Role { Name = "User", Description = "Standard end user" };
-        var merchantRole = new Role { Name = "Merchant", Description = "Merchant client receiving payouts" };
+        var adminRole = new Role { Name = "Administrator", Description = "System Administrator with full access", CreatedAt = SeedTimestamp };
+        var userRole = new Role { Name = "User", Description = "Standard end user", CreatedAt = SeedTimestamp };
+        var merchantRole = new Role { Name = "Merchant", Description = "Merchant client receiving payouts", CreatedAt = SeedTimestamp };
 
         // Force IDs for seeding
         SetProperty(adminRole, nameof(Entity.Id), Guid.Parse("65a8df2d-e2d6-4447-9759-994c502b4d1b"));
@@ -270,6 +277,7 @@ public class ApplicationDbContext : DbContext, IUnitOfWork
         for (int i = 0; i < permissions.Count; i++)
         {
             SetProperty(permissions[i], nameof(Entity.Id), Guid.Parse(pIds[i]));
+            permissions[i].CreatedAt = SeedTimestamp;
         }
 
         modelBuilder.Entity<Permission>().HasData(permissions.ToArray());
@@ -282,7 +290,8 @@ public class ApplicationDbContext : DbContext, IUnitOfWork
             var rp = new RolePermission
             {
                 RoleId = adminRole.Id,
-                PermissionId = p.Id
+                PermissionId = p.Id,
+                CreatedAt = SeedTimestamp
             };
             SetProperty(rp, nameof(Entity.Id), Guid.Parse($"00000000-0000-0000-0000-00000000{rpGuidSeed++}"));
             rpList.Add(rp);
@@ -295,7 +304,8 @@ public class ApplicationDbContext : DbContext, IUnitOfWork
             var rp = new RolePermission
             {
                 RoleId = userRole.Id,
-                PermissionId = p.Id
+                PermissionId = p.Id,
+                CreatedAt = SeedTimestamp
             };
             SetProperty(rp, nameof(Entity.Id), Guid.Parse($"00000000-0000-0000-0000-00000000{rpGuidSeed++}"));
             rpList.Add(rp);
@@ -308,7 +318,8 @@ public class ApplicationDbContext : DbContext, IUnitOfWork
         {
             Key = "RemittanceFeePercentage",
             Value = "1.5",
-            Description = "Percentage fee applied to remittances."
+            Description = "Percentage fee applied to remittances.",
+            CreatedAt = SeedTimestamp
         };
         SetProperty(settingFee, nameof(Entity.Id), Guid.Parse("10d9fa2d-cb50-48e0-82cc-eb02de572f4e"));
 
@@ -316,7 +327,8 @@ public class ApplicationDbContext : DbContext, IUnitOfWork
         {
             Key = "MaxFailedLoginAttempts",
             Value = "5",
-            Description = "Max failed login attempts before locking account."
+            Description = "Max failed login attempts before locking account.",
+            CreatedAt = SeedTimestamp
         };
         SetProperty(settingMaxLogins, nameof(Entity.Id), Guid.Parse("4ab8df2d-eb32-44df-99ab-c2d1b7654312"));
 
@@ -332,7 +344,8 @@ public class ApplicationDbContext : DbContext, IUnitOfWork
             PasswordSalt = new byte[] { 0xA, 0xB, 0xC, 0xD, 0xE },
             KycStatus = "APPROVED",
             IsActive = true,
-            IsLocked = false
+            IsLocked = false,
+            CreatedAt = SeedTimestamp
         };
         SetProperty(adminUser, nameof(Entity.Id), Guid.Parse("c0f8df2d-fbdf-4cfa-bd21-fa3c44df62a5"));
         modelBuilder.Entity<User>().HasData(adminUser);
@@ -341,7 +354,8 @@ public class ApplicationDbContext : DbContext, IUnitOfWork
         var adminUserRole = new UserRole
         {
             UserId = adminUser.Id,
-            RoleId = adminRole.Id
+            RoleId = adminRole.Id,
+            CreatedAt = SeedTimestamp
         };
         SetProperty(adminUserRole, nameof(Entity.Id), Guid.Parse("7ab8df2d-ebdf-4e32-bd92-c21d011862a9"));
         modelBuilder.Entity<UserRole>().HasData(adminUserRole);
