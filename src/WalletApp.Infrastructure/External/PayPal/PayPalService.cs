@@ -145,10 +145,39 @@ namespace WalletApp.Infrastructure.External.PayPal
             httpRequest.Content = new StringContent("{}", Encoding.UTF8, "application/json");
 
             var response = await _httpClient.SendAsync(httpRequest);
-            response.EnsureSuccessStatusCode();
-
             var json = await response.Content.ReadAsStringAsync();
-            var doc = JsonDocument.Parse(json);
+
+            // A declined instrument (and other buyer-actionable problems) come back as 4xx —
+            // surface the issue code so the client can restart the approval flow instead of
+            // seeing an opaque error.
+            if (!response.IsSuccessStatusCode)
+            {
+                string? name = null, issue = null;
+                try
+                {
+                    using var errDoc = JsonDocument.Parse(json);
+                    var err = errDoc.RootElement;
+                    if (err.TryGetProperty("name", out var nameEl)) name = nameEl.GetString();
+                    if (err.TryGetProperty("details", out var details) &&
+                        details.ValueKind == JsonValueKind.Array && details.GetArrayLength() > 0 &&
+                        details[0].TryGetProperty("issue", out var issueEl))
+                        issue = issueEl.GetString();
+                }
+                catch (JsonException) { /* non-JSON error body */ }
+
+                _logger.LogWarning(
+                    "PayPal capture failed for order {OrderId}: {Status} {Name}/{Issue}",
+                    request.OrderId, (int)response.StatusCode, name, issue);
+
+                return new PayPalCaptureResponse
+                {
+                    Success = false,
+                    Status = name ?? response.StatusCode.ToString(),
+                    Issue = issue ?? name
+                };
+            }
+
+            using var doc = JsonDocument.Parse(json);
 
             var captureUnit = doc.RootElement
                 .GetProperty("purchase_units")[0]
@@ -172,7 +201,7 @@ namespace WalletApp.Infrastructure.External.PayPal
             };
         }
 
-        public PayPalCaptureEvent? ParseCaptureCompletedEvent(string rawBody)
+        public PayPalPaymentEvent? ParsePaymentEvent(string rawBody)
         {
             if (string.IsNullOrWhiteSpace(rawBody))
                 return null;
@@ -182,15 +211,42 @@ namespace WalletApp.Infrastructure.External.PayPal
                 using var doc = JsonDocument.Parse(rawBody);
                 var root = doc.RootElement;
 
-                if (!root.TryGetProperty("event_type", out var eventType) ||
-                    eventType.GetString() != "PAYMENT.CAPTURE.COMPLETED")
+                if (!root.TryGetProperty("event_type", out var eventTypeEl))
                     return null;
+                var eventType = eventTypeEl.GetString();
+
+                // Map the event to a ledger action. Money in → credit; money out → debit.
+                PayPalLedgerAction action;
+                string entryType, description;
+                switch (eventType)
+                {
+                    case "PAYMENT.CAPTURE.COMPLETED":
+                        action = PayPalLedgerAction.Credit;
+                        entryType = "PAYPAL_TOPUP";
+                        description = "PayPal top-up (webhook)";
+                        break;
+                    case "PAYMENT.CAPTURE.REFUNDED":
+                        action = PayPalLedgerAction.Debit;
+                        entryType = "PAYPAL_REFUND";
+                        description = "PayPal refund (webhook)";
+                        break;
+                    case "PAYMENT.CAPTURE.REVERSED":
+                        action = PayPalLedgerAction.Debit;
+                        entryType = "PAYPAL_REVERSAL";
+                        description = "PayPal reversal (webhook)";
+                        break;
+                    default:
+                        // Denied/pending/unrelated events move no money we track.
+                        return null;
+                }
 
                 if (!root.TryGetProperty("resource", out var resource))
                     return null;
 
-                var captureId = resource.TryGetProperty("id", out var idEl) ? idEl.GetString() : null;
-                if (string.IsNullOrWhiteSpace(captureId))
+                // resource.id is the capture id (credit) or the refund id (debit); unique per
+                // event → idempotent when used as the ledger reference.
+                var reference = resource.TryGetProperty("id", out var idEl) ? idEl.GetString() : null;
+                if (string.IsNullOrWhiteSpace(reference))
                     return null;
 
                 if (!resource.TryGetProperty("custom_id", out var customEl) ||
@@ -212,12 +268,15 @@ namespace WalletApp.Infrastructure.External.PayPal
                 if (amount <= 0m)
                     return null;
 
-                return new PayPalCaptureEvent
+                return new PayPalPaymentEvent
                 {
-                    CaptureId = captureId,
+                    Action = action,
+                    Reference = reference,
                     UserId = userId,
                     Amount = amount,
-                    Currency = currency
+                    Currency = currency,
+                    EntryType = entryType,
+                    Description = description
                 };
             }
             catch (JsonException)

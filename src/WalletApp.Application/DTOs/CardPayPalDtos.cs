@@ -74,19 +74,32 @@ namespace WalletApp.Application.DTOs
         public decimal Amount { get; set; }
         public string Currency { get; set; } = string.Empty;
         public string Status { get; set; } = string.Empty;
+        /// <summary>PayPal error issue code on failure (e.g. INSTRUMENT_DECLINED, PAYER_ACTION_REQUIRED).</summary>
+        public string? Issue { get; set; }
+    }
+
+    /// <summary>Whether a parsed PayPal payment event adds to or removes from the user's balance.</summary>
+    public enum PayPalLedgerAction
+    {
+        Credit,
+        Debit
     }
 
     /// <summary>
-    /// A completed-capture webhook event, parsed from PayPal's <c>PAYMENT.CAPTURE.COMPLETED</c>
-    /// payload. <see cref="CaptureId"/> equals the capture id returned by capture-order, so
-    /// crediting the ledger with it as the reference is idempotent across both paths.
+    /// A money-moving PayPal webhook event mapped to a ledger action. <see cref="Reference"/> is
+    /// the resource id (capture id for a completed capture, refund id for a refund/reversal) and
+    /// is unique per event, so applying it to the ledger is idempotent. <see cref="Amount"/> is
+    /// always positive; <see cref="Action"/> decides the sign.
     /// </summary>
-    public class PayPalCaptureEvent
+    public class PayPalPaymentEvent
     {
-        public string CaptureId { get; set; } = string.Empty;
+        public PayPalLedgerAction Action { get; set; }
+        public string Reference { get; set; } = string.Empty;
         public Guid UserId { get; set; }
         public decimal Amount { get; set; }
         public string Currency { get; set; } = "USD";
+        public string EntryType { get; set; } = string.Empty;
+        public string Description { get; set; } = string.Empty;
     }
 
     /// <summary>

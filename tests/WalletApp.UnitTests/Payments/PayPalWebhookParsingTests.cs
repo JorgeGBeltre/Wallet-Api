@@ -2,6 +2,7 @@ using System.Net.Http;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
+using WalletApp.Application.DTOs;
 using WalletApp.Infrastructure.External.PayPal;
 
 namespace WalletApp.UnitTests.Payments;
@@ -16,40 +17,61 @@ public sealed class PayPalWebhookParsingTests
         NewCache(),
         new Mock<ILogger<PayPalService>>().Object);
 
-    private static string CaptureCompletedBody(string customId, string value = "25.00", string currency = "USD")
+    private static string EventBody(string eventType, string customId, string resourceId = "RES-123", string value = "25.00", string currency = "USD")
         => $$"""
         {
-          "event_type": "PAYMENT.CAPTURE.COMPLETED",
+          "event_type": "{{eventType}}",
           "resource": {
-            "id": "CAP-123",
+            "id": "{{resourceId}}",
             "custom_id": "{{customId}}",
             "amount": { "value": "{{value}}", "currency_code": "{{currency}}" }
           }
         }
         """;
 
+    private static string CaptureCompletedBody(string customId, string value = "25.00", string currency = "USD")
+        => EventBody("PAYMENT.CAPTURE.COMPLETED", customId, "CAP-123", value, currency);
+
     [Fact]
-    public void ParsesCompletedCapture_WithUserAndAmount()
+    public void ParsesCompletedCapture_AsCredit()
     {
         var userId = Guid.NewGuid();
 
-        var evt = _sut.ParseCaptureCompletedEvent(CaptureCompletedBody(userId.ToString(), "25.00", "USD"));
+        var evt = _sut.ParsePaymentEvent(CaptureCompletedBody(userId.ToString(), "25.00", "USD"));
 
         evt.Should().NotBeNull();
-        evt!.CaptureId.Should().Be("CAP-123");
+        evt!.Action.Should().Be(PayPalLedgerAction.Credit);
+        evt.Reference.Should().Be("CAP-123");
         evt.UserId.Should().Be(userId);
         evt.Amount.Should().Be(25.00m);
         evt.Currency.Should().Be("USD");
+        evt.EntryType.Should().Be("PAYPAL_TOPUP");
     }
 
-    [Fact]
-    public void ReturnsNull_ForNonCaptureEvent()
+    [Theory]
+    [InlineData("PAYMENT.CAPTURE.REFUNDED", "PAYPAL_REFUND")]
+    [InlineData("PAYMENT.CAPTURE.REVERSED", "PAYPAL_REVERSAL")]
+    public void ParsesRefundAndReversal_AsDebit(string eventType, string expectedEntryType)
     {
-        var body = """
-        { "event_type": "CHECKOUT.ORDER.APPROVED", "resource": { "id": "ORD-1" } }
-        """;
+        var userId = Guid.NewGuid();
 
-        _sut.ParseCaptureCompletedEvent(body).Should().BeNull();
+        var evt = _sut.ParsePaymentEvent(EventBody(eventType, userId.ToString(), "REF-999", "10.00"));
+
+        evt.Should().NotBeNull();
+        evt!.Action.Should().Be(PayPalLedgerAction.Debit);
+        evt.Reference.Should().Be("REF-999");
+        evt.UserId.Should().Be(userId);
+        evt.Amount.Should().Be(10.00m);
+        evt.EntryType.Should().Be(expectedEntryType);
+    }
+
+    [Theory]
+    [InlineData("PAYMENT.CAPTURE.DENIED")]
+    [InlineData("PAYMENT.CAPTURE.PENDING")]
+    [InlineData("CHECKOUT.ORDER.APPROVED")]
+    public void ReturnsNull_ForEventsThatMoveNoTrackedMoney(string eventType)
+    {
+        _sut.ParsePaymentEvent(EventBody(eventType, Guid.NewGuid().ToString())).Should().BeNull();
     }
 
     [Theory]
@@ -58,7 +80,7 @@ public sealed class PayPalWebhookParsingTests
     [InlineData("00000000-0000-0000-0000-000000000000")] // empty guid
     public void ReturnsNull_WhenCustomIdIsNotAValidUser(string customId)
     {
-        _sut.ParseCaptureCompletedEvent(CaptureCompletedBody(customId)).Should().BeNull();
+        _sut.ParsePaymentEvent(CaptureCompletedBody(customId)).Should().BeNull();
     }
 
     [Theory]
@@ -66,7 +88,7 @@ public sealed class PayPalWebhookParsingTests
     [InlineData("-5.00")]
     public void ReturnsNull_ForNonPositiveAmount(string value)
     {
-        _sut.ParseCaptureCompletedEvent(CaptureCompletedBody(Guid.NewGuid().ToString(), value)).Should().BeNull();
+        _sut.ParsePaymentEvent(CaptureCompletedBody(Guid.NewGuid().ToString(), value)).Should().BeNull();
     }
 
     [Theory]
@@ -75,7 +97,7 @@ public sealed class PayPalWebhookParsingTests
     [InlineData("{ not json")]
     public void ReturnsNull_ForEmptyOrMalformedBody(string body)
     {
-        _sut.ParseCaptureCompletedEvent(body).Should().BeNull();
+        _sut.ParsePaymentEvent(body).Should().BeNull();
     }
 
     [Fact]

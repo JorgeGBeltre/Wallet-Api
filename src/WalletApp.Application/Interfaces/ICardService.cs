@@ -23,10 +23,12 @@ public interface IPayPalService
     Task<PayPalCaptureResponse> CaptureOrderAsync(PayPalCaptureRequest request);
 
     /// <summary>
-    /// Parses a raw PayPal webhook body, returning the event when it is a completed capture
-    /// carrying a valid user <c>custom_id</c> and positive amount; otherwise <c>null</c>.
+    /// Parses a raw PayPal webhook body into a ledger action. Returns a credit for
+    /// <c>PAYMENT.CAPTURE.COMPLETED</c> and a debit for <c>PAYMENT.CAPTURE.REFUNDED</c> /
+    /// <c>PAYMENT.CAPTURE.REVERSED</c>, when the resource carries a valid user <c>custom_id</c>
+    /// and positive amount; otherwise <c>null</c> (e.g. denied captures or unrelated events).
     /// </summary>
-    PayPalCaptureEvent? ParseCaptureCompletedEvent(string rawBody);
+    PayPalPaymentEvent? ParsePaymentEvent(string rawBody);
 
     /// <summary>
     /// Verifies a webhook's authenticity using PayPal's asymmetric (certificate-based) scheme
