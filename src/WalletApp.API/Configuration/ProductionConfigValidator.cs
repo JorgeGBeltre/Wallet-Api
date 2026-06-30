@@ -45,6 +45,11 @@ public static class ProductionConfigValidator
         if (string.IsNullOrWhiteSpace(config["PayPal:WebhookId"]))
             problems.Add("PayPal:WebhookId must be set (from the PayPal dashboard) to verify webhook signatures.");
 
+        // Without a real SMTP host the app falls back to a log-only email sender, so OTP and
+        // verification codes would never reach users — broken auth in production.
+        if (string.IsNullOrWhiteSpace(config["Email:Host"]))
+            problems.Add("Email:Host must be set so OTP and verification emails are actually delivered.");
+
         var connection = config.GetConnectionString("DefaultConnection");
         if (string.IsNullOrWhiteSpace(connection))
             problems.Add("ConnectionStrings:DefaultConnection is required.");

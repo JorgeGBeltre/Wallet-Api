@@ -90,6 +90,7 @@ public static class DependencyInjection
         services.AddScoped<IAuditLogRepository, AuditLogRepository>();
         services.AddScoped<ICardRepository, CardRepository>();
         services.AddScoped<ILedgerRepository, LedgerRepository>();
+        services.AddScoped<IPaymentRepository, PaymentRepository>();
         services.AddScoped<IIdempotencyStore, IdempotencyStore>();
 
         // ─── Security Services ─────────────────────────────────────────────────
@@ -102,7 +103,13 @@ public static class DependencyInjection
         services.AddScoped<ITokenService, TokenService>();
 
         // ─── Notifications (OTP delivery) ──────────────────────────────────────
-        services.AddSingleton<IEmailSender, LoggingEmailSender>();
+        // Real SMTP email when configured (MailKit); otherwise log-only for development.
+        services.Configure<EmailOptions>(configuration.GetSection(EmailOptions.SectionName));
+        if (!string.IsNullOrWhiteSpace(configuration[$"{EmailOptions.SectionName}:Host"]))
+            services.AddSingleton<IEmailSender, SmtpEmailSender>();
+        else
+            services.AddSingleton<IEmailSender, LoggingEmailSender>();
+
         services.AddSingleton<ISmsSender, LoggingSmsSender>();
         services.AddScoped<IOtpNotificationService, OtpNotificationService>();
 

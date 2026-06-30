@@ -15,13 +15,16 @@ namespace WalletApp.API.Controllers
     {
         private readonly IPayPalService _payPalService;
         private readonly ILedgerService _ledgerService;
+        private readonly IPaymentService _paymentService;
 
         public PayPalController(
             IPayPalService payPalService,
-            ILedgerService ledgerService)
+            ILedgerService ledgerService,
+            IPaymentService paymentService)
         {
             _payPalService = payPalService;
             _ledgerService = ledgerService;
+            _paymentService = paymentService;
         }
 
         private Guid CurrentUserId => Guid.Parse(User.FindFirstValue("sub")!);
@@ -36,6 +39,11 @@ namespace WalletApp.API.Controllers
             try
             {
                 var result = await _payPalService.CreateOrderAsync(CurrentUserId, request);
+
+                // Record the order for reconciliation (lifecycle tracked from here to capture).
+                await _paymentService.RecordOrderCreatedAsync(
+                    CurrentUserId, "PayPal", result.OrderId, request.Amount, request.Currency);
+
                 return Ok(result);
             }
             catch (Exception ex)
@@ -56,6 +64,8 @@ namespace WalletApp.API.Controllers
                 var result = await _payPalService.CaptureOrderAsync(request);
                 if (!result.Success)
                 {
+                    await _paymentService.RecordCaptureFailedAsync(request.OrderId, result.Issue ?? result.Status);
+
                     // These issues are recoverable by having the buyer re-approve in PayPal.
                     var restart = result.Issue is "INSTRUMENT_DECLINED" or "PAYER_ACTION_REQUIRED";
                     return BadRequest(new
@@ -74,6 +84,9 @@ namespace WalletApp.API.Controllers
                 await _ledgerService.CreditAsync(
                     CurrentUserId, result.Currency, result.Amount,
                     "PAYPAL_TOPUP", result.TransactionId, "PayPal top-up");
+
+                // Finalize the reconciliation record for this order.
+                await _paymentService.RecordCaptureCompletedAsync(request.OrderId, result.TransactionId);
 
                 return Ok(result);
             }
