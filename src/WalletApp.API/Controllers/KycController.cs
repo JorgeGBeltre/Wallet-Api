@@ -2,6 +2,7 @@ using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using System.Security.Claims;
+using System.Text.Json;
 using WalletApp.API.Extensions;
 using WalletApp.Application.Interfaces;
 using WalletApp.Application.Kyc.Commands.SubmitKyc;
@@ -17,11 +18,19 @@ public sealed class KycController : ControllerBase
 {
     private readonly ISender _sender;
     private readonly IWebhookSignatureValidator _signatureValidator;
+    private readonly IKycService _kycService;
+    private readonly ILogger<KycController> _logger;
 
-    public KycController(ISender sender, IWebhookSignatureValidator signatureValidator)
+    public KycController(
+        ISender sender,
+        IWebhookSignatureValidator signatureValidator,
+        IKycService kycService,
+        ILogger<KycController> logger)
     {
         _sender = sender;
         _signatureValidator = signatureValidator;
+        _kycService = kycService;
+        _logger = logger;
     }
 
     private Guid CurrentUserId => Guid.Parse(User.FindFirstValue("sub")!);
@@ -51,7 +60,32 @@ public sealed class KycController : ControllerBase
         if (!_signatureValidator.IsValid("Kyc", rawBody, signature))
             return Unauthorized();
 
-        // TODO: deserialize rawBody (KycWebhookPayload) and update KYC status.
+        KycWebhookPayload? payload;
+        try
+        {
+            payload = JsonSerializer.Deserialize<KycWebhookPayload>(
+                rawBody, new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+        }
+        catch (JsonException)
+        {
+            return BadRequest(new { Message = "Malformed KYC webhook payload." });
+        }
+
+        if (payload is null || string.IsNullOrWhiteSpace(payload.UserId))
+            return BadRequest(new { Message = "KYC webhook payload missing required fields." });
+
+        try
+        {
+            // Updates the user's KYC status; idempotent, so a redelivered event is safe.
+            await _kycService.ProcessWebhookAsync(payload);
+        }
+        catch (Exception ex) when (ex is ArgumentException or KeyNotFoundException)
+        {
+            // Understood but unactionable (bad/unknown user) — ack with 200 so the provider
+            // stops retrying instead of hammering the endpoint.
+            _logger.LogWarning(ex, "KYC webhook could not be applied for user {UserId}", payload.UserId);
+        }
+
         return Ok();
     }
 }

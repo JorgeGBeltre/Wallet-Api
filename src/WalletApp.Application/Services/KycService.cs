@@ -58,37 +58,41 @@ public class KycService : IKycService
 
     public async Task ProcessWebhookAsync(KycWebhookPayload payload)
     {
-        // MOCK: In production, validate payload.Signature with the provider secret key.
+        // Signature is verified upstream (controller) with the provider secret.
         if (!Guid.TryParse(payload.UserId, out Guid userId))
             throw new ArgumentException("Invalid User ID in KYC webhook.");
 
         var user = await _userRepository.GetByIdAsync(userId)
             ?? throw new KeyNotFoundException("User not found.");
 
-        if (payload.Status.Equals("approved", StringComparison.OrdinalIgnoreCase))
+        var newStatus = payload.Status?.ToLowerInvariant() switch
         {
-            user.KycStatus = "APPROVED";
-            await _auditLogRepository.AddAsync(new AuditLog
-            {
-                UserId = user.Id,
-                Action = "KYC_APPROVED",
-                IpAddress = "Webhook",
-                Metadata = "KYC verified via Provider SDK.",
-                CreatedAt = DateTime.UtcNow
-            });
-        }
-        else if (payload.Status.Equals("rejected", StringComparison.OrdinalIgnoreCase))
+            "approved" => "APPROVED",
+            "rejected" => "REJECTED",
+            _ => null
+        };
+
+        // Unknown status or no change → idempotent no-op, so a redelivered webhook does not
+        // write a duplicate audit log or re-touch the user.
+        if (newStatus is null ||
+            string.Equals(user.KycStatus, newStatus, StringComparison.OrdinalIgnoreCase))
         {
-            user.KycStatus = "REJECTED";
-            await _auditLogRepository.AddAsync(new AuditLog
-            {
-                UserId = user.Id,
-                Action = "KYC_REJECTED",
-                IpAddress = "Webhook",
-                Metadata = $"KYC rejected. Reason: {payload.Reason}",
-                CreatedAt = DateTime.UtcNow
-            });
+            return;
         }
+
+        user.KycStatus = newStatus;
+        user.UpdatedAt = DateTime.UtcNow;
+
+        await _auditLogRepository.AddAsync(new AuditLog
+        {
+            UserId = user.Id,
+            Action = newStatus == "APPROVED" ? "KYC_APPROVED" : "KYC_REJECTED",
+            IpAddress = "Webhook",
+            Metadata = newStatus == "APPROVED"
+                ? "KYC verified via provider webhook."
+                : $"KYC rejected. Reason: {payload.Reason}",
+            CreatedAt = DateTime.UtcNow
+        });
 
         _userRepository.Update(user);
         await _unitOfWork.SaveChangesAsync();
