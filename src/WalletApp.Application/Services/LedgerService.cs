@@ -38,6 +38,29 @@ namespace WalletApp.Application.Services
             return true;
         }
 
+        public async Task<bool> DebitAsync(
+            Guid userId, string currency, decimal amount, string entryType, string reference, string? description = null)
+        {
+            if (amount <= 0 || string.IsNullOrWhiteSpace(reference))
+                return false;
+
+            // Idempotency: never apply the same external reference twice (e.g. a refund id).
+            if (await _ledgerRepository.ExistsByReferenceAsync(reference))
+                return false;
+
+            await _ledgerRepository.AddAsync(new LedgerEntry
+            {
+                UserId = userId,
+                Currency = currency,
+                Amount = -amount, // negative entry reduces the balance
+                EntryType = entryType,
+                Reference = reference,
+                Description = description
+            });
+            await _ledgerRepository.SaveChangesAsync();
+            return true;
+        }
+
         public Task<decimal> GetBalanceAsync(Guid userId, string currency)
             => _ledgerRepository.GetBalanceAsync(userId, currency);
     }

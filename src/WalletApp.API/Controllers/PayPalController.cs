@@ -55,7 +55,19 @@ namespace WalletApp.API.Controllers
             {
                 var result = await _payPalService.CaptureOrderAsync(request);
                 if (!result.Success)
-                    return BadRequest(new { Message = "Payment capture failed.", result.Status });
+                {
+                    // These issues are recoverable by having the buyer re-approve in PayPal.
+                    var restart = result.Issue is "INSTRUMENT_DECLINED" or "PAYER_ACTION_REQUIRED";
+                    return BadRequest(new
+                    {
+                        Message = restart
+                            ? "Payment was declined. Please restart the PayPal approval and try again."
+                            : "Payment capture failed.",
+                        result.Status,
+                        result.Issue,
+                        Restart = restart
+                    });
+                }
 
                 // Credit the user's fiat balance. Idempotent on the PayPal capture id, so a
                 // retried capture (or the webhook) never double-credits.
@@ -91,16 +103,25 @@ namespace WalletApp.API.Controllers
             if (!await _payPalService.VerifyWebhookSignatureAsync(headers, rawBody))
                 return Unauthorized();
 
-            // Credit the user's fiat ledger server-side. This is the source of truth that
-            // prevents client-only fraud: even if the app never calls capture-order, the
-            // payment is recorded here. Idempotent on the capture id, so it never
-            // double-credits alongside the capture-order endpoint.
-            var captureEvent = _payPalService.ParseCaptureCompletedEvent(rawBody);
-            if (captureEvent is not null)
+            // Apply the event to the user's fiat ledger server-side — the source of truth that
+            // prevents client-only fraud. A completed capture credits; a refund or reversal
+            // debits. Idempotent on the resource id, so it never double-applies alongside the
+            // capture-order endpoint or a redelivered webhook.
+            var paymentEvent = _payPalService.ParsePaymentEvent(rawBody);
+            if (paymentEvent is not null)
             {
-                await _ledgerService.CreditAsync(
-                    captureEvent.UserId, captureEvent.Currency, captureEvent.Amount,
-                    "PAYPAL_TOPUP", captureEvent.CaptureId, "PayPal top-up (webhook)");
+                if (paymentEvent.Action == PayPalLedgerAction.Credit)
+                {
+                    await _ledgerService.CreditAsync(
+                        paymentEvent.UserId, paymentEvent.Currency, paymentEvent.Amount,
+                        paymentEvent.EntryType, paymentEvent.Reference, paymentEvent.Description);
+                }
+                else
+                {
+                    await _ledgerService.DebitAsync(
+                        paymentEvent.UserId, paymentEvent.Currency, paymentEvent.Amount,
+                        paymentEvent.EntryType, paymentEvent.Reference, paymentEvent.Description);
+                }
             }
 
             // Always 200 for understood requests so PayPal stops retrying the delivery.

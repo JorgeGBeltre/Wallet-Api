@@ -15,6 +15,14 @@ namespace WalletApp.Application.Interfaces
         /// </summary>
         Task<bool> CreditAsync(Guid userId, string currency, decimal amount, string entryType, string reference, string? description = null);
 
+        /// <summary>
+        /// Debits the user's balance by writing a negative entry. Idempotent on
+        /// <paramref name="reference"/> (e.g. a PayPal refund id). <paramref name="amount"/> is the
+        /// positive magnitude to subtract. Returns true when a new entry was written, false on a
+        /// duplicate reference or non-positive amount.
+        /// </summary>
+        Task<bool> DebitAsync(Guid userId, string currency, decimal amount, string entryType, string reference, string? description = null);
+
         Task<decimal> GetBalanceAsync(Guid userId, string currency);
     }
 }
