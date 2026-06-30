@@ -13,7 +13,7 @@
     }
   ],
   "paths": {
-    "/api/Auth/register": {
+    "/api/v1/Auth/register": {
       "post": {
         "tags": [
           "Auth"
@@ -45,7 +45,7 @@
         }
       }
     },
-    "/api/Auth/activate": {
+    "/api/v1/Auth/activate": {
       "post": {
         "tags": [
           "Auth"
@@ -77,7 +77,7 @@
         }
       }
     },
-    "/api/Auth/login": {
+    "/api/v1/Auth/login": {
       "post": {
         "tags": [
           "Auth"
@@ -109,7 +109,7 @@
         }
       }
     },
-    "/api/Auth/forgot-password": {
+    "/api/v1/Auth/forgot-password": {
       "post": {
         "tags": [
           "Auth"
@@ -141,7 +141,7 @@
         }
       }
     },
-    "/api/Auth/reset-password": {
+    "/api/v1/Auth/reset-password": {
       "post": {
         "tags": [
           "Auth"
@@ -173,7 +173,7 @@
         }
       }
     },
-    "/api/Auth/refresh": {
+    "/api/v1/Auth/refresh": {
       "post": {
         "tags": [
           "Auth"
@@ -205,7 +205,7 @@
         }
       }
     },
-    "/api/Auth/logout": {
+    "/api/v1/Auth/logout": {
       "post": {
         "tags": [
           "Auth"
@@ -237,7 +237,7 @@
         }
       }
     },
-    "/api/Cards": {
+    "/api/v1/Cards": {
       "get": {
         "tags": [
           "Cards"
@@ -279,7 +279,7 @@
         }
       }
     },
-    "/api/Cards/{cardId}": {
+    "/api/v1/Cards/{cardId}": {
       "delete": {
         "tags": [
           "Cards"
@@ -302,7 +302,7 @@
         }
       }
     },
-    "/api/Kyc/status": {
+    "/api/v1/Kyc/status": {
       "get": {
         "tags": [
           "Kyc"
@@ -314,7 +314,7 @@
         }
       }
     },
-    "/api/Kyc/submit": {
+    "/api/v1/Kyc/submit": {
       "post": {
         "tags": [
           "Kyc"
@@ -346,7 +346,7 @@
         }
       }
     },
-    "/api/Kyc/webhook": {
+    "/api/v1/Kyc/webhook": {
       "post": {
         "tags": [
           "Kyc"
@@ -358,7 +358,7 @@
         }
       }
     },
-    "/api/PayPal/create-order": {
+    "/api/v1/PayPal/create-order": {
       "post": {
         "tags": [
           "PayPal"
@@ -390,7 +390,7 @@
         }
       }
     },
-    "/api/PayPal/capture-order": {
+    "/api/v1/PayPal/capture-order": {
       "post": {
         "tags": [
           "PayPal"
@@ -422,7 +422,7 @@
         }
       }
     },
-    "/api/PayPal/webhook": {
+    "/api/v1/PayPal/webhook": {
       "post": {
         "tags": [
           "PayPal"
@@ -434,7 +434,7 @@
         }
       }
     },
-    "/api/Remittance/history": {
+    "/api/v1/Remittance/history": {
       "get": {
         "tags": [
           "Remittance"
@@ -446,7 +446,7 @@
         }
       }
     },
-    "/api/Remittance/send": {
+    "/api/v1/Remittance/send": {
       "post": {
         "tags": [
           "Remittance"
@@ -478,7 +478,7 @@
         }
       }
     },
-    "/api/Remittance/webhook/moncash": {
+    "/api/v1/Remittance/webhook/moncash": {
       "post": {
         "tags": [
           "Remittance"
@@ -490,7 +490,7 @@
         }
       }
     },
-    "/api/Wallet": {
+    "/api/v1/Wallet": {
       "get": {
         "tags": [
           "Wallet"
@@ -502,7 +502,7 @@
         }
       }
     },
-    "/api/Wallet/balance": {
+    "/api/v1/Wallet/balance": {
       "get": {
         "tags": [
           "Wallet"
@@ -514,7 +514,19 @@
         }
       }
     },
-    "/api/Wallet/send": {
+    "/api/v1/Wallet/send/request-otp": {
+      "post": {
+        "tags": [
+          "Wallet"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/Wallet/send": {
       "post": {
         "tags": [
           "Wallet"
@@ -534,6 +546,70 @@
             "application/*+json": {
               "schema": {
                 "$ref": "#/components/schemas/SendCryptoRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/Wallet/ret/register": {
+      "post": {
+        "tags": [
+          "Wallet"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegisterRetRequest"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegisterRetRequest"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegisterRetRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/Wallet/ret/resolve": {
+      "post": {
+        "tags": [
+          "Wallet"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResolveRetRequest"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResolveRetRequest"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResolveRetRequest"
               }
             }
           },
@@ -708,6 +784,17 @@
           }
         }
       },
+      "RegisterRetRequest": {
+        "required": [
+          "ret"
+        ],
+        "type": "object",
+        "properties": {
+          "ret": {
+            "type": "string"
+          }
+        }
+      },
       "RegisterUserCommand": {
         "required": [
           "email",
@@ -775,6 +862,21 @@
             "type": "string"
           },
           "newPassword": {
+            "type": "string"
+          }
+        }
+      },
+      "ResolveRetRequest": {
+        "required": [
+          "ret",
+          "blockchainNetwork"
+        ],
+        "type": "object",
+        "properties": {
+          "ret": {
+            "type": "string"
+          },
+          "blockchainNetwork": {
             "type": "string"
           }
         }

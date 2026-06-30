@@ -2,7 +2,7 @@
   {
     "ContainingType": "WalletApp.API.Controllers.AuthController",
     "Method": "Activate",
-    "RelativePath": "api/Auth/activate",
+    "RelativePath": "api/v1/Auth/activate",
     "HttpMethod": "POST",
     "IsController": true,
     "Order": 0,
@@ -18,7 +18,7 @@
   {
     "ContainingType": "WalletApp.API.Controllers.AuthController",
     "Method": "ForgotPassword",
-    "RelativePath": "api/Auth/forgot-password",
+    "RelativePath": "api/v1/Auth/forgot-password",
     "HttpMethod": "POST",
     "IsController": true,
     "Order": 0,
@@ -34,7 +34,7 @@
   {
     "ContainingType": "WalletApp.API.Controllers.AuthController",
     "Method": "Login",
-    "RelativePath": "api/Auth/login",
+    "RelativePath": "api/v1/Auth/login",
     "HttpMethod": "POST",
     "IsController": true,
     "Order": 0,
@@ -50,7 +50,7 @@
   {
     "ContainingType": "WalletApp.API.Controllers.AuthController",
     "Method": "Logout",
-    "RelativePath": "api/Auth/logout",
+    "RelativePath": "api/v1/Auth/logout",
     "HttpMethod": "POST",
     "IsController": true,
     "Order": 0,
@@ -66,7 +66,7 @@
   {
     "ContainingType": "WalletApp.API.Controllers.AuthController",
     "Method": "RefreshToken",
-    "RelativePath": "api/Auth/refresh",
+    "RelativePath": "api/v1/Auth/refresh",
     "HttpMethod": "POST",
     "IsController": true,
     "Order": 0,
@@ -82,7 +82,7 @@
   {
     "ContainingType": "WalletApp.API.Controllers.AuthController",
     "Method": "Register",
-    "RelativePath": "api/Auth/register",
+    "RelativePath": "api/v1/Auth/register",
     "HttpMethod": "POST",
     "IsController": true,
     "Order": 0,
@@ -98,7 +98,7 @@
   {
     "ContainingType": "WalletApp.API.Controllers.AuthController",
     "Method": "ResetPassword",
-    "RelativePath": "api/Auth/reset-password",
+    "RelativePath": "api/v1/Auth/reset-password",
     "HttpMethod": "POST",
     "IsController": true,
     "Order": 0,
@@ -114,7 +114,7 @@
   {
     "ContainingType": "WalletApp.API.Controllers.CardsController",
     "Method": "GetCards",
-    "RelativePath": "api/Cards",
+    "RelativePath": "api/v1/Cards",
     "HttpMethod": "GET",
     "IsController": true,
     "Order": 0,
@@ -124,7 +124,7 @@
   {
     "ContainingType": "WalletApp.API.Controllers.CardsController",
     "Method": "AddCard",
-    "RelativePath": "api/Cards",
+    "RelativePath": "api/v1/Cards",
     "HttpMethod": "POST",
     "IsController": true,
     "Order": 0,
@@ -140,7 +140,7 @@
   {
     "ContainingType": "WalletApp.API.Controllers.CardsController",
     "Method": "DeleteCard",
-    "RelativePath": "api/Cards/{cardId}",
+    "RelativePath": "api/v1/Cards/{cardId}",
     "HttpMethod": "DELETE",
     "IsController": true,
     "Order": 0,
@@ -156,7 +156,7 @@
   {
     "ContainingType": "WalletApp.API.Controllers.KycController",
     "Method": "GetStatus",
-    "RelativePath": "api/Kyc/status",
+    "RelativePath": "api/v1/Kyc/status",
     "HttpMethod": "GET",
     "IsController": true,
     "Order": 0,
@@ -166,7 +166,7 @@
   {
     "ContainingType": "WalletApp.API.Controllers.KycController",
     "Method": "Submit",
-    "RelativePath": "api/Kyc/submit",
+    "RelativePath": "api/v1/Kyc/submit",
     "HttpMethod": "POST",
     "IsController": true,
     "Order": 0,
@@ -182,7 +182,7 @@
   {
     "ContainingType": "WalletApp.API.Controllers.KycController",
     "Method": "Webhook",
-    "RelativePath": "api/Kyc/webhook",
+    "RelativePath": "api/v1/Kyc/webhook",
     "HttpMethod": "POST",
     "IsController": true,
     "Order": 0,
@@ -192,7 +192,7 @@
   {
     "ContainingType": "WalletApp.API.Controllers.PayPalController",
     "Method": "CaptureOrder",
-    "RelativePath": "api/PayPal/capture-order",
+    "RelativePath": "api/v1/PayPal/capture-order",
     "HttpMethod": "POST",
     "IsController": true,
     "Order": 0,
@@ -208,7 +208,7 @@
   {
     "ContainingType": "WalletApp.API.Controllers.PayPalController",
     "Method": "CreateOrder",
-    "RelativePath": "api/PayPal/create-order",
+    "RelativePath": "api/v1/PayPal/create-order",
     "HttpMethod": "POST",
     "IsController": true,
     "Order": 0,
@@ -224,7 +224,7 @@
   {
     "ContainingType": "WalletApp.API.Controllers.PayPalController",
     "Method": "PayPalWebhook",
-    "RelativePath": "api/PayPal/webhook",
+    "RelativePath": "api/v1/PayPal/webhook",
     "HttpMethod": "POST",
     "IsController": true,
     "Order": 0,
@@ -234,7 +234,7 @@
   {
     "ContainingType": "WalletApp.API.Controllers.RemittanceController",
     "Method": "GetHistory",
-    "RelativePath": "api/Remittance/history",
+    "RelativePath": "api/v1/Remittance/history",
     "HttpMethod": "GET",
     "IsController": true,
     "Order": 0,
@@ -244,7 +244,7 @@
   {
     "ContainingType": "WalletApp.API.Controllers.RemittanceController",
     "Method": "Send",
-    "RelativePath": "api/Remittance/send",
+    "RelativePath": "api/v1/Remittance/send",
     "HttpMethod": "POST",
     "IsController": true,
     "Order": 0,
@@ -260,7 +260,7 @@
   {
     "ContainingType": "WalletApp.API.Controllers.RemittanceController",
     "Method": "MonCashWebhook",
-    "RelativePath": "api/Remittance/webhook/moncash",
+    "RelativePath": "api/v1/Remittance/webhook/moncash",
     "HttpMethod": "POST",
     "IsController": true,
     "Order": 0,
@@ -270,7 +270,7 @@
   {
     "ContainingType": "WalletApp.API.Controllers.WalletController",
     "Method": "GetWallets",
-    "RelativePath": "api/Wallet",
+    "RelativePath": "api/v1/Wallet",
     "HttpMethod": "GET",
     "IsController": true,
     "Order": 0,
@@ -280,7 +280,7 @@
   {
     "ContainingType": "WalletApp.API.Controllers.WalletController",
     "Method": "GetBalance",
-    "RelativePath": "api/Wallet/balance",
+    "RelativePath": "api/v1/Wallet/balance",
     "HttpMethod": "GET",
     "IsController": true,
     "Order": 0,
@@ -289,18 +289,60 @@
   },
   {
     "ContainingType": "WalletApp.API.Controllers.WalletController",
-    "Method": "SendCrypto",
-    "RelativePath": "api/Wallet/send",
+    "Method": "RegisterRet",
+    "RelativePath": "api/v1/Wallet/ret/register",
     "HttpMethod": "POST",
     "IsController": true,
     "Order": 0,
     "Parameters": [
       {
         "Name": "request",
-        "Type": "WalletApp.API.Controllers.SendCryptoRequest",
+        "Type": "WalletApp.Application.DTOs.RegisterRetRequest",
         "IsRequired": true
       }
     ],
+    "ReturnTypes": []
+  },
+  {
+    "ContainingType": "WalletApp.API.Controllers.WalletController",
+    "Method": "ResolveRet",
+    "RelativePath": "api/v1/Wallet/ret/resolve",
+    "HttpMethod": "POST",
+    "IsController": true,
+    "Order": 0,
+    "Parameters": [
+      {
+        "Name": "request",
+        "Type": "WalletApp.Application.DTOs.ResolveRetRequest",
+        "IsRequired": true
+      }
+    ],
+    "ReturnTypes": []
+  },
+  {
+    "ContainingType": "WalletApp.API.Controllers.WalletController",
+    "Method": "SendCrypto",
+    "RelativePath": "api/v1/Wallet/send",
+    "HttpMethod": "POST",
+    "IsController": true,
+    "Order": 0,
+    "Parameters": [
+      {
+        "Name": "request",
+        "Type": "WalletApp.Application.DTOs.SendCryptoRequest",
+        "IsRequired": true
+      }
+    ],
+    "ReturnTypes": []
+  },
+  {
+    "ContainingType": "WalletApp.API.Controllers.WalletController",
+    "Method": "RequestSendOtp",
+    "RelativePath": "api/v1/Wallet/send/request-otp",
+    "HttpMethod": "POST",
+    "IsController": true,
+    "Order": 0,
+    "Parameters": [],
     "ReturnTypes": []
   }
 ]
