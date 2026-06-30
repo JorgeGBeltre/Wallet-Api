@@ -87,7 +87,7 @@ namespace WalletApp.Infrastructure.External.PayPal
                         amount = new
                         {
                             currency_code = request.Currency,
-                            value = request.Amount.ToString("F2", CultureInfo.InvariantCulture)
+                            value = PayPalCurrency.Format(request.Amount, request.Currency)
                         }
                     }
                 },
