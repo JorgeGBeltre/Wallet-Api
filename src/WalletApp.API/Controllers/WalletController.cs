@@ -1,6 +1,7 @@
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using System.Security.Claims;
 using WalletApp.Application.DTOs;
 using WalletApp.Application.Wallets.Commands.RegisterRet;
@@ -39,9 +40,10 @@ public sealed class WalletController : ControllerBase
     }
 
     [HttpGet("transactions")]
-    public async Task<IActionResult> GetTransactions(CancellationToken ct)
+    public async Task<IActionResult> GetTransactions(
+        [FromQuery] int page = 1, [FromQuery] int pageSize = 20, CancellationToken ct = default)
     {
-        var result = await _sender.Send(new GetTransactionsQuery(CurrentUserId), ct);
+        var result = await _sender.Send(new GetTransactionsQuery(CurrentUserId, page, pageSize), ct);
         return result.IsSuccess ? Ok(result.Value) : BadRequest(result.Error);
     }
 
@@ -50,6 +52,7 @@ public sealed class WalletController : ControllerBase
     /// The sender requests it just before calling <c>send</c>.
     /// </summary>
     [HttpPost("send/request-otp")]
+    [EnableRateLimiting("auth")]
     public async Task<IActionResult> RequestSendOtp(CancellationToken ct)
     {
         var result = await _sender.Send(new RequestTransactionOtpCommand(CurrentUserId), ct);
@@ -57,6 +60,7 @@ public sealed class WalletController : ControllerBase
     }
 
     [HttpPost("send")]
+    [EnableRateLimiting("auth")]
     public async Task<IActionResult> SendCrypto([FromBody] SendCryptoRequest request, CancellationToken ct)
     {
         var result = await _sender.Send(new SendCryptoCommand(
@@ -84,6 +88,7 @@ public sealed class WalletController : ControllerBase
     /// network. The RET is single-use and consumed by this call.
     /// </summary>
     [HttpPost("ret/resolve")]
+    [EnableRateLimiting("auth")]
     public async Task<IActionResult> ResolveRet([FromBody] ResolveRetRequest request, CancellationToken ct)
     {
         var result = await _sender.Send(

@@ -1,6 +1,7 @@
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using System.Security.Claims;
 using WalletApp.API.Extensions;
 using WalletApp.Application.DTOs;
@@ -27,13 +28,15 @@ public sealed class RemittanceController : ControllerBase
     private Guid CurrentUserId => Guid.Parse(User.FindFirstValue("sub")!);
 
     [HttpGet("history")]
-    public async Task<IActionResult> GetHistory(CancellationToken ct)
+    public async Task<IActionResult> GetHistory(
+        [FromQuery] int page = 1, [FromQuery] int pageSize = 20, CancellationToken ct = default)
     {
-        var result = await _sender.Send(new GetRemittanceHistoryQuery(CurrentUserId), ct);
+        var result = await _sender.Send(new GetRemittanceHistoryQuery(CurrentUserId, page, pageSize), ct);
         return result.IsSuccess ? Ok(result.Value) : BadRequest(result.Error);
     }
 
     [HttpPost("send")]
+    [EnableRateLimiting("auth")]
     public async Task<IActionResult> Send([FromBody] RemittanceRequest request, CancellationToken ct)
     {
         var result = await _sender.Send(new SendRemittanceCommand(CurrentUserId, request), ct);

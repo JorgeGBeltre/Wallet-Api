@@ -5,10 +5,11 @@ using WalletApp.Shared;
 
 namespace WalletApp.Application.Remittance.Queries.GetRemittanceHistory;
 
-public sealed record GetRemittanceHistoryQuery(Guid UserId) : IRequest<Result<IReadOnlyList<RemittanceHistoryItem>>>;
+public sealed record GetRemittanceHistoryQuery(Guid UserId, int Page = 1, int PageSize = 20)
+    : IRequest<Result<PagedResult<RemittanceHistoryItem>>>;
 
 internal sealed class GetRemittanceHistoryQueryHandler
-    : IRequestHandler<GetRemittanceHistoryQuery, Result<IReadOnlyList<RemittanceHistoryItem>>>
+    : IRequestHandler<GetRemittanceHistoryQuery, Result<PagedResult<RemittanceHistoryItem>>>
 {
     private readonly IRemittanceService _remittanceService;
 
@@ -17,10 +18,10 @@ internal sealed class GetRemittanceHistoryQueryHandler
         _remittanceService = remittanceService;
     }
 
-    public async Task<Result<IReadOnlyList<RemittanceHistoryItem>>> Handle(
+    public async Task<Result<PagedResult<RemittanceHistoryItem>>> Handle(
         GetRemittanceHistoryQuery request, CancellationToken cancellationToken)
     {
-        var history = await _remittanceService.GetHistoryAsync(request.UserId);
-        return Result.Create<IReadOnlyList<RemittanceHistoryItem>>(history);
+        var history = await _remittanceService.GetHistoryAsync(request.UserId, request.Page, request.PageSize);
+        return Result.Create(history);
     }
 }

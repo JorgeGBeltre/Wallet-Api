@@ -309,25 +309,35 @@ namespace WalletApp.Application.Services
             return new SwapResponse(true, txHash, null);
         }
 
-        public async Task<IEnumerable<TransactionDto>> GetTransactionHistoryAsync(Guid userId)
+        public async Task<PagedResult<TransactionDto>> GetTransactionHistoryAsync(Guid userId, int page, int pageSize)
         {
+            (page, pageSize) = PagedResult<TransactionDto>.Normalize(page, pageSize);
+
             var wallets = await _walletRepository.GetByUserIdAsync(userId);
             var walletIds = wallets.Select(w => w.Id).ToList();
 
-            var txs = await _transactionRepository.FindAsync(t => t.FromWalletId.HasValue && walletIds.Contains(t.FromWalletId.Value));
-            
-            return txs.Select(t => new TransactionDto(
-                t.Id,
-                t.BlockchainNetwork ?? "ETH_SEPOLIA",
-                t.FromWallet?.PublicAddress ?? "Unknown",
-                t.ToAddress,
-                t.Amount,
-                t.Fee,
-                t.BlockchainTxHash,
-                t.Status.ToString(),
-                t.CreatedAt,
-                t.ConfirmedAt
-            ));
+            var txs = (await _transactionRepository.FindAsync(
+                t => t.FromWalletId.HasValue && walletIds.Contains(t.FromWalletId.Value))).ToList();
+
+            var total = txs.Count;
+            var items = txs
+                .OrderByDescending(t => t.CreatedAt)
+                .Skip((page - 1) * pageSize)
+                .Take(pageSize)
+                .Select(t => new TransactionDto(
+                    t.Id,
+                    t.BlockchainNetwork ?? "ETH_SEPOLIA",
+                    t.FromWallet?.PublicAddress ?? "Unknown",
+                    t.ToAddress,
+                    t.Amount,
+                    t.Fee,
+                    t.BlockchainTxHash,
+                    t.Status.ToString(),
+                    t.CreatedAt,
+                    t.ConfirmedAt))
+                .ToList();
+
+            return new PagedResult<TransactionDto>(items, page, pageSize, total);
         }
     }
 }

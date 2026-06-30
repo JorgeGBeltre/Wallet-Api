@@ -102,6 +102,22 @@ try
                 ValidateLifetime = true,
                 ClockSkew = TimeSpan.Zero
             };
+
+            // Reject tokens revoked at logout (jti blacklist).
+            options.Events = new JwtBearerEvents
+            {
+                OnTokenValidated = async ctx =>
+                {
+                    var jti = ctx.Principal?.FindFirst("jti")?.Value;
+                    if (!string.IsNullOrEmpty(jti))
+                    {
+                        var blacklist = ctx.HttpContext.RequestServices
+                            .GetRequiredService<WalletApp.Application.Interfaces.ITokenBlacklist>();
+                        if (await blacklist.IsBlacklistedAsync(jti, ctx.HttpContext.RequestAborted))
+                            ctx.Fail("This token has been revoked.");
+                    }
+                }
+            };
         });
 
     builder.Services.AddAuthorization();
@@ -149,7 +165,18 @@ try
             tags: ["db", "ready"])
         .AddCheck<WalletApp.API.HealthChecks.SolanaRpcHealthCheck>(
             "solana-rpc",
-            tags: ["blockchain", "ready"]);
+            tags: ["blockchain", "ready"])
+        // Functional round-trip — part of readiness (auth/cards depend on it).
+        .AddCheck<WalletApp.API.HealthChecks.KeyVaultHealthCheck>(
+            "key-vault",
+            tags: ["security", "ready"])
+        // Provider configuration checks — informational, NOT gating readiness.
+        .AddCheck<WalletApp.API.HealthChecks.PayPalHealthCheck>(
+            "paypal",
+            tags: ["external", "payments"])
+        .AddCheck<WalletApp.API.HealthChecks.MonCashHealthCheck>(
+            "moncash",
+            tags: ["external", "payments"]);
 
     // Redis is optional: only wired when a connection string is configured.
     var redisConnection = builder.Configuration.GetConnectionString("RedisConnection");
