@@ -62,6 +62,7 @@ try
     builder.Services.AddScoped<IRemittanceService, RemittanceService>();
     builder.Services.AddScoped<IKycService, KycService>();
     builder.Services.AddScoped<ICardService, CardService>();
+    builder.Services.AddScoped<ILedgerService, LedgerService>();
 
     // ─── Controllers ──────────────────────────────────────────────────────────
     builder.Services.AddControllers(options =>

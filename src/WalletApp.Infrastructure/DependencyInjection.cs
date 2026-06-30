@@ -89,6 +89,7 @@ public static class DependencyInjection
         services.AddScoped<IUserSessionRepository, UserSessionRepository>();
         services.AddScoped<IAuditLogRepository, AuditLogRepository>();
         services.AddScoped<ICardRepository, CardRepository>();
+        services.AddScoped<ILedgerRepository, LedgerRepository>();
         services.AddScoped<IIdempotencyStore, IdempotencyStore>();
 
         // ─── Security Services ─────────────────────────────────────────────────

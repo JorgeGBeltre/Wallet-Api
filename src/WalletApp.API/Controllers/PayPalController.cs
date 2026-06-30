@@ -15,12 +15,19 @@ namespace WalletApp.API.Controllers
     {
         private readonly IPayPalService _payPalService;
         private readonly IWebhookSignatureValidator _signatureValidator;
+        private readonly ILedgerService _ledgerService;
 
-        public PayPalController(IPayPalService payPalService, IWebhookSignatureValidator signatureValidator)
+        public PayPalController(
+            IPayPalService payPalService,
+            IWebhookSignatureValidator signatureValidator,
+            ILedgerService ledgerService)
         {
             _payPalService = payPalService;
             _signatureValidator = signatureValidator;
+            _ledgerService = ledgerService;
         }
+
+        private Guid CurrentUserId => Guid.Parse(User.FindFirstValue("sub")!);
 
         /// <summary>
         /// Create a PayPal order and get the approval URL
@@ -52,6 +59,13 @@ namespace WalletApp.API.Controllers
                 var result = await _payPalService.CaptureOrderAsync(request);
                 if (!result.Success)
                     return BadRequest(new { Message = "Payment capture failed.", result.Status });
+
+                // Credit the user's fiat balance. Idempotent on the PayPal capture id, so a
+                // retried capture (or the webhook) never double-credits.
+                await _ledgerService.CreditAsync(
+                    CurrentUserId, result.Currency, result.Amount,
+                    "PAYPAL_TOPUP", result.TransactionId, "PayPal top-up");
+
                 return Ok(result);
             }
             catch (Exception ex)

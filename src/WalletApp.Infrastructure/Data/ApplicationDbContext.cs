@@ -50,6 +50,7 @@ public class ApplicationDbContext : DbContext, IUnitOfWork
     public DbSet<SystemSetting> SystemSettings => Set<SystemSetting>();
     public DbSet<OutboxMessage> OutboxMessages => Set<OutboxMessage>();
     public DbSet<IdempotencyRecord> IdempotencyRecords => Set<IdempotencyRecord>();
+    public DbSet<LedgerEntry> LedgerEntries => Set<LedgerEntry>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
