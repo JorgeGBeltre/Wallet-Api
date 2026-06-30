@@ -26,6 +26,7 @@ namespace WalletApp.Application.Services
         private readonly IEthereumBlockchainService _ethereumService;
         private readonly IBitcoinBlockchainService _bitcoinService;
         private readonly IPriceOracle _priceOracle;
+        private readonly ILedgerService _ledgerService;
 
         public WalletService(
             IWalletRepository walletRepository,
@@ -35,7 +36,8 @@ namespace WalletApp.Application.Services
             ISolanaBlockchainService solanaService,
             IEthereumBlockchainService ethereumService,
             IBitcoinBlockchainService bitcoinService,
-            IPriceOracle priceOracle)
+            IPriceOracle priceOracle,
+            ILedgerService ledgerService)
         {
             _walletRepository = walletRepository;
             _transactionRepository = transactionRepository;
@@ -45,6 +47,7 @@ namespace WalletApp.Application.Services
             _ethereumService = ethereumService;
             _bitcoinService = bitcoinService;
             _priceOracle = priceOracle;
+            _ledgerService = ledgerService;
         }
 
         public async Task<List<Wallet>> CreateHdWalletsForUserAsync(User user)
@@ -128,6 +131,14 @@ namespace WalletApp.Application.Services
             var wallets = await _walletRepository.GetByUserIdAsync(userId);
             var assets = new List<AssetBalance>();
             decimal totalUsd = 0;
+
+            // Fiat/cash balance (e.g. funded via PayPal) — 1 USD = 1 USD.
+            decimal cashUsd = await _ledgerService.GetBalanceAsync(userId, "USD");
+            if (cashUsd > 0)
+            {
+                assets.Add(new AssetBalance("USD", "Saldo en efectivo (USD)", cashUsd, cashUsd, string.Empty));
+                totalUsd += cashUsd;
+            }
 
             // Live USD spot prices (cached + graceful fallback inside the oracle).
             var prices = await _priceOracle.GetUsdPricesAsync();

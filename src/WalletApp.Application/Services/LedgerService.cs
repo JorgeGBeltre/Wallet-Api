@@ -1,0 +1,44 @@
+using System;
+using System.Threading.Tasks;
+using WalletApp.Application.Interfaces;
+using WalletApp.Domain.Entities;
+using WalletApp.Domain.Interfaces;
+
+namespace WalletApp.Application.Services
+{
+    public class LedgerService : ILedgerService
+    {
+        private readonly ILedgerRepository _ledgerRepository;
+
+        public LedgerService(ILedgerRepository ledgerRepository)
+        {
+            _ledgerRepository = ledgerRepository;
+        }
+
+        public async Task<bool> CreditAsync(
+            Guid userId, string currency, decimal amount, string entryType, string reference, string? description = null)
+        {
+            if (amount <= 0 || string.IsNullOrWhiteSpace(reference))
+                return false;
+
+            // Idempotency: never credit the same external reference twice.
+            if (await _ledgerRepository.ExistsByReferenceAsync(reference))
+                return false;
+
+            await _ledgerRepository.AddAsync(new LedgerEntry
+            {
+                UserId = userId,
+                Currency = currency,
+                Amount = amount,
+                EntryType = entryType,
+                Reference = reference,
+                Description = description
+            });
+            await _ledgerRepository.SaveChangesAsync();
+            return true;
+        }
+
+        public Task<decimal> GetBalanceAsync(Guid userId, string currency)
+            => _ledgerRepository.GetBalanceAsync(userId, currency);
+    }
+}

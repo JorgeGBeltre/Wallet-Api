@@ -277,6 +277,90 @@ namespace WalletApp.Infrastructure.Persistence.Migrations
                     b.ToTable("idempotency_records", (string)null);
                 });
 
+            modelBuilder.Entity("WalletApp.Domain.Entities.LedgerEntry", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(18, 6)
+                        .HasColumnType("numeric(18,6)")
+                        .HasColumnName("amount");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("CreatedBy")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
+                        .HasColumnName("created_by");
+
+                    b.Property<string>("Currency")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("currency");
+
+                    b.Property<DateTime?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("deleted_at");
+
+                    b.Property<string>("DeletedBy")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
+                        .HasColumnName("deleted_by");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
+                        .HasColumnName("description");
+
+                    b.Property<string>("EntryType")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("entry_type");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_deleted");
+
+                    b.Property<string>("Reference")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
+                        .HasColumnName("reference");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<string>("UpdatedBy")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
+                        .HasColumnName("updated_by");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_ledger_entries");
+
+                    b.HasIndex("Reference")
+                        .IsUnique()
+                        .HasDatabaseName("uq_ledger_entries_reference");
+
+                    b.HasIndex("UserId", "Currency")
+                        .HasDatabaseName("ix_ledger_entries_user_id_currency");
+
+                    b.ToTable("ledger_entries", (string)null);
+                });
+
             modelBuilder.Entity("WalletApp.Domain.Entities.OtpCode", b =>
                 {
                     b.Property<Guid>("Id")
@@ -462,7 +546,7 @@ namespace WalletApp.Infrastructure.Persistence.Migrations
                         new
                         {
                             Id = new Guid("d7b42ff2-c6db-4876-9cd7-8e6d8cb27dfd"),
-                            CreatedAt = new DateTime(2026, 6, 25, 4, 53, 41, 979, DateTimeKind.Utc).AddTicks(9929),
+                            CreatedAt = new DateTime(2026, 6, 30, 3, 56, 38, 966, DateTimeKind.Utc).AddTicks(7888),
                             CreatedBy = "System",
                             Description = "View users",
                             IsDeleted = false,
@@ -471,7 +555,7 @@ namespace WalletApp.Infrastructure.Persistence.Migrations
                         new
                         {
                             Id = new Guid("59fa0f9d-1fb2-473d-82d3-982d921b764c"),
-                            CreatedAt = new DateTime(2026, 6, 25, 4, 53, 41, 980, DateTimeKind.Utc).AddTicks(3690),
+                            CreatedAt = new DateTime(2026, 6, 30, 3, 56, 38, 966, DateTimeKind.Utc).AddTicks(8227),
                             CreatedBy = "System",
                             Description = "Create/update/delete users",
                             IsDeleted = false,
@@ -480,7 +564,7 @@ namespace WalletApp.Infrastructure.Persistence.Migrations
                         new
                         {
                             Id = new Guid("c2c1a84f-d890-482a-a9cb-b289c02d1847"),
-                            CreatedAt = new DateTime(2026, 6, 25, 4, 53, 41, 980, DateTimeKind.Utc).AddTicks(3706),
+                            CreatedAt = new DateTime(2026, 6, 30, 3, 56, 38, 966, DateTimeKind.Utc).AddTicks(8229),
                             CreatedBy = "System",
                             Description = "View wallet balance and addresses",
                             IsDeleted = false,
@@ -489,7 +573,7 @@ namespace WalletApp.Infrastructure.Persistence.Migrations
                         new
                         {
                             Id = new Guid("f88a91da-cfdf-4cf3-bf58-47bc6d58cbcf"),
-                            CreatedAt = new DateTime(2026, 6, 25, 4, 53, 41, 980, DateTimeKind.Utc).AddTicks(3712),
+                            CreatedAt = new DateTime(2026, 6, 30, 3, 56, 38, 966, DateTimeKind.Utc).AddTicks(8230),
                             CreatedBy = "System",
                             Description = "Generate and configure wallets",
                             IsDeleted = false,
@@ -498,7 +582,7 @@ namespace WalletApp.Infrastructure.Persistence.Migrations
                         new
                         {
                             Id = new Guid("8c2a5c5c-cf20-4e50-a92c-567f4c0df2a7"),
-                            CreatedAt = new DateTime(2026, 6, 25, 4, 53, 41, 980, DateTimeKind.Utc).AddTicks(3825),
+                            CreatedAt = new DateTime(2026, 6, 30, 3, 56, 38, 966, DateTimeKind.Utc).AddTicks(8232),
                             CreatedBy = "System",
                             Description = "Execute crypto or remittance transactions",
                             IsDeleted = false,
@@ -507,7 +591,7 @@ namespace WalletApp.Infrastructure.Persistence.Migrations
                         new
                         {
                             Id = new Guid("ee960d70-349f-4318-8a8b-df2a2cc869a2"),
-                            CreatedAt = new DateTime(2026, 6, 25, 4, 53, 41, 980, DateTimeKind.Utc).AddTicks(3857),
+                            CreatedAt = new DateTime(2026, 6, 30, 3, 56, 38, 966, DateTimeKind.Utc).AddTicks(8236),
                             CreatedBy = "System",
                             Description = "Manage system settings",
                             IsDeleted = false,
@@ -573,7 +657,7 @@ namespace WalletApp.Infrastructure.Persistence.Migrations
                         new
                         {
                             Id = new Guid("65a8df2d-e2d6-4447-9759-994c502b4d1b"),
-                            CreatedAt = new DateTime(2026, 6, 25, 4, 53, 41, 978, DateTimeKind.Utc).AddTicks(398),
+                            CreatedAt = new DateTime(2026, 6, 30, 3, 56, 38, 965, DateTimeKind.Utc).AddTicks(8550),
                             CreatedBy = "System",
                             Description = "System Administrator with full access",
                             IsDeleted = false,
@@ -582,7 +666,7 @@ namespace WalletApp.Infrastructure.Persistence.Migrations
                         new
                         {
                             Id = new Guid("5180f9bb-0081-42ab-8e0f-90e6371cb0a8"),
-                            CreatedAt = new DateTime(2026, 6, 25, 4, 53, 41, 978, DateTimeKind.Utc).AddTicks(4096),
+                            CreatedAt = new DateTime(2026, 6, 30, 3, 56, 38, 965, DateTimeKind.Utc).AddTicks(9862),
                             CreatedBy = "System",
                             Description = "Standard end user",
                             IsDeleted = false,
@@ -591,7 +675,7 @@ namespace WalletApp.Infrastructure.Persistence.Migrations
                         new
                         {
                             Id = new Guid("3b8d96cb-cb8e-4a6e-8d2a-c21d0118fb32"),
-                            CreatedAt = new DateTime(2026, 6, 25, 4, 53, 41, 978, DateTimeKind.Utc).AddTicks(4102),
+                            CreatedAt = new DateTime(2026, 6, 30, 3, 56, 38, 965, DateTimeKind.Utc).AddTicks(9863),
                             CreatedBy = "System",
                             Description = "Merchant client receiving payouts",
                             IsDeleted = false,
@@ -661,7 +745,7 @@ namespace WalletApp.Infrastructure.Persistence.Migrations
                         new
                         {
                             Id = new Guid("00000000-0000-0000-0000-000000001000"),
-                            CreatedAt = new DateTime(2026, 6, 25, 4, 53, 41, 980, DateTimeKind.Utc).AddTicks(8714),
+                            CreatedAt = new DateTime(2026, 6, 30, 3, 56, 38, 966, DateTimeKind.Utc).AddTicks(9090),
                             CreatedBy = "System",
                             IsDeleted = false,
                             PermissionId = new Guid("d7b42ff2-c6db-4876-9cd7-8e6d8cb27dfd"),
@@ -670,7 +754,7 @@ namespace WalletApp.Infrastructure.Persistence.Migrations
                         new
                         {
                             Id = new Guid("00000000-0000-0000-0000-000000001001"),
-                            CreatedAt = new DateTime(2026, 6, 25, 4, 53, 41, 981, DateTimeKind.Utc).AddTicks(1137),
+                            CreatedAt = new DateTime(2026, 6, 30, 3, 56, 38, 966, DateTimeKind.Utc).AddTicks(9785),
                             CreatedBy = "System",
                             IsDeleted = false,
                             PermissionId = new Guid("59fa0f9d-1fb2-473d-82d3-982d921b764c"),
@@ -679,7 +763,7 @@ namespace WalletApp.Infrastructure.Persistence.Migrations
                         new
                         {
                             Id = new Guid("00000000-0000-0000-0000-000000001002"),
-                            CreatedAt = new DateTime(2026, 6, 25, 4, 53, 41, 981, DateTimeKind.Utc).AddTicks(1210),
+                            CreatedAt = new DateTime(2026, 6, 30, 3, 56, 38, 966, DateTimeKind.Utc).AddTicks(9797),
                             CreatedBy = "System",
                             IsDeleted = false,
                             PermissionId = new Guid("c2c1a84f-d890-482a-a9cb-b289c02d1847"),
@@ -688,7 +772,7 @@ namespace WalletApp.Infrastructure.Persistence.Migrations
                         new
                         {
                             Id = new Guid("00000000-0000-0000-0000-000000001003"),
-                            CreatedAt = new DateTime(2026, 6, 25, 4, 53, 41, 981, DateTimeKind.Utc).AddTicks(1242),
+                            CreatedAt = new DateTime(2026, 6, 30, 3, 56, 38, 966, DateTimeKind.Utc).AddTicks(9807),
                             CreatedBy = "System",
                             IsDeleted = false,
                             PermissionId = new Guid("f88a91da-cfdf-4cf3-bf58-47bc6d58cbcf"),
@@ -697,7 +781,7 @@ namespace WalletApp.Infrastructure.Persistence.Migrations
                         new
                         {
                             Id = new Guid("00000000-0000-0000-0000-000000001004"),
-                            CreatedAt = new DateTime(2026, 6, 25, 4, 53, 41, 981, DateTimeKind.Utc).AddTicks(1287),
+                            CreatedAt = new DateTime(2026, 6, 30, 3, 56, 38, 966, DateTimeKind.Utc).AddTicks(9813),
                             CreatedBy = "System",
                             IsDeleted = false,
                             PermissionId = new Guid("8c2a5c5c-cf20-4e50-a92c-567f4c0df2a7"),
@@ -706,7 +790,7 @@ namespace WalletApp.Infrastructure.Persistence.Migrations
                         new
                         {
                             Id = new Guid("00000000-0000-0000-0000-000000001005"),
-                            CreatedAt = new DateTime(2026, 6, 25, 4, 53, 41, 981, DateTimeKind.Utc).AddTicks(1322),
+                            CreatedAt = new DateTime(2026, 6, 30, 3, 56, 38, 966, DateTimeKind.Utc).AddTicks(9819),
                             CreatedBy = "System",
                             IsDeleted = false,
                             PermissionId = new Guid("ee960d70-349f-4318-8a8b-df2a2cc869a2"),
@@ -715,7 +799,7 @@ namespace WalletApp.Infrastructure.Persistence.Migrations
                         new
                         {
                             Id = new Guid("00000000-0000-0000-0000-000000001006"),
-                            CreatedAt = new DateTime(2026, 6, 25, 4, 53, 41, 981, DateTimeKind.Utc).AddTicks(4285),
+                            CreatedAt = new DateTime(2026, 6, 30, 3, 56, 38, 967, DateTimeKind.Utc).AddTicks(895),
                             CreatedBy = "System",
                             IsDeleted = false,
                             PermissionId = new Guid("c2c1a84f-d890-482a-a9cb-b289c02d1847"),
@@ -724,7 +808,7 @@ namespace WalletApp.Infrastructure.Persistence.Migrations
                         new
                         {
                             Id = new Guid("00000000-0000-0000-0000-000000001007"),
-                            CreatedAt = new DateTime(2026, 6, 25, 4, 53, 41, 981, DateTimeKind.Utc).AddTicks(4379),
+                            CreatedAt = new DateTime(2026, 6, 30, 3, 56, 38, 967, DateTimeKind.Utc).AddTicks(916),
                             CreatedBy = "System",
                             IsDeleted = false,
                             PermissionId = new Guid("8c2a5c5c-cf20-4e50-a92c-567f4c0df2a7"),
@@ -795,7 +879,7 @@ namespace WalletApp.Infrastructure.Persistence.Migrations
                         new
                         {
                             Id = new Guid("10d9fa2d-cb50-48e0-82cc-eb02de572f4e"),
-                            CreatedAt = new DateTime(2026, 6, 25, 4, 53, 41, 981, DateTimeKind.Utc).AddTicks(5987),
+                            CreatedAt = new DateTime(2026, 6, 30, 3, 56, 38, 967, DateTimeKind.Utc).AddTicks(1590),
                             CreatedBy = "System",
                             Description = "Percentage fee applied to remittances.",
                             IsDeleted = false,
@@ -805,7 +889,7 @@ namespace WalletApp.Infrastructure.Persistence.Migrations
                         new
                         {
                             Id = new Guid("4ab8df2d-eb32-44df-99ab-c2d1b7654312"),
-                            CreatedAt = new DateTime(2026, 6, 25, 4, 53, 41, 981, DateTimeKind.Utc).AddTicks(8319),
+                            CreatedAt = new DateTime(2026, 6, 30, 3, 56, 38, 967, DateTimeKind.Utc).AddTicks(2226),
                             CreatedBy = "System",
                             Description = "Max failed login attempts before locking account.",
                             IsDeleted = false,
@@ -1065,7 +1149,7 @@ namespace WalletApp.Infrastructure.Persistence.Migrations
                         new
                         {
                             Id = new Guid("c0f8df2d-fbdf-4cfa-bd21-fa3c44df62a5"),
-                            CreatedAt = new DateTime(2026, 6, 25, 4, 53, 41, 982, DateTimeKind.Utc).AddTicks(1669),
+                            CreatedAt = new DateTime(2026, 6, 30, 3, 56, 38, 967, DateTimeKind.Utc).AddTicks(4234),
                             CreatedBy = "System",
                             Email = "admin@walletapp.com",
                             FailedLoginAttempts = 0,
@@ -1142,7 +1226,7 @@ namespace WalletApp.Infrastructure.Persistence.Migrations
                         new
                         {
                             Id = new Guid("7ab8df2d-ebdf-4e32-bd92-c21d011862a9"),
-                            CreatedAt = new DateTime(2026, 6, 25, 4, 53, 41, 982, DateTimeKind.Utc).AddTicks(6314),
+                            CreatedAt = new DateTime(2026, 6, 30, 3, 56, 38, 967, DateTimeKind.Utc).AddTicks(6597),
                             CreatedBy = "System",
                             IsDeleted = false,
                             RoleId = new Guid("65a8df2d-e2d6-4447-9759-994c502b4d1b"),
@@ -1336,6 +1420,16 @@ namespace WalletApp.Infrastructure.Persistence.Migrations
                         .HasConstraintName("fk_cards_users_user_id");
 
                     b.Navigation("User");
+                });
+
+            modelBuilder.Entity("WalletApp.Domain.Entities.LedgerEntry", b =>
+                {
+                    b.HasOne("WalletApp.Domain.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_ledger_entries_users_user_id");
                 });
 
             modelBuilder.Entity("WalletApp.Domain.Entities.OtpCode", b =>
