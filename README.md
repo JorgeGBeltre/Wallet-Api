@@ -79,9 +79,8 @@ The system is decoupled using Clean Architecture, ensuring that core business ru
 
 1. **Domain Layer (`WalletApp.Domain`)**: The core entity models (`User`, `Wallet`, `Transaction`, `Card`, `OtpCode`, `UserSession`, `AuditLog`), domain exceptions, custom value objects, and domain events. It declares repository interfaces (`IUserRepository`, `IWalletRepository`, etc.) but has zero external dependencies.
 2. **Application Layer (`WalletApp.Application`)**: Core use cases mapped as CQRS command and query models. It leverages **FluentValidation** for input validation pipelines, **MediatR** for event and command handling, and maps transactions and operations into clean DTO structures.
-3. **Infrastructure Layer (`WalletApp.Infrastructure`)**: Integrations with databases and external services. Houses the EF Core `AppDbContext` (PostgreSQL), Solana blockchain services (`Solnet`), PayPal/MonCash gateway integrations, and mock cryptographic key-stores.
-4. **Security Layer (`WalletApp.Security`)**: Security implementations including Argon2 password hashing, AES-GCM encryption services, JWT tokens, and OTP generation.
-5. **Shared Layer (`WalletApp.Shared`)**: Contains common types shared across all layers, such as the unified `Result` monad for functional error handling.
+3. **Infrastructure Layer (`WalletApp.Infrastructure`)**: Integrations with databases and external services. Houses the EF Core `ApplicationDbContext` (PostgreSQL), Solana blockchain services (`Solnet`), PayPal/MonCash gateway integrations, MailKit email delivery, Redis (RET registry + token blacklist), and the security services under `WalletApp.Infrastructure/Security` — Argon2id password hashing, AES-GCM encryption, RS256 JWT generation, and OTP.
+4. **Shared Layer (`WalletApp.Shared`)**: Contains common types shared across all layers, such as the unified `Result` monad for functional error handling.
 
 ### Domain-Driven Design (DDD)
 
@@ -108,11 +107,12 @@ public class Result {
 
 ## Key Features
 
-- **Robust User Authentication**: Registration, email activation via OTP codes, secure login with Argon2, JWT token handling (short-lived access tokens, long-lived refresh tokens), secure logouts, and password resets.
+- **Robust User Authentication**: Registration, email activation via OTP codes, secure login with Argon2, RS256 JWT handling (short-lived access tokens, long-lived refresh tokens), **logout that revokes the access token immediately** (jti blacklist), and password resets.
+- **Transactional Email (MailKit)**: OTP, activation and verification codes are delivered over SMTP via MailKit when configured, with a log-only fallback for development.
 - **BIP39/BIP44 HD Wallets**: Automatic generation of EVM, Bitcoin, and Solana wallet keys derived from a single English mnemonic seed on user registration.
 - **Solana Blockchain Service**: Live balance checks and secure transaction broadcasts on Solana Devnet, complete with gas/fee calculation and memory clearing.
 - **Haiti Remittances Engine**: Cross-border remittance from USDC wallets directly to Haitian phone numbers using **MonCash** payout API, tracking transactions from Pending to Success/Failure via webhooks.
-- **PayPal Payment integration**: Multi-currency checkout order generation and instant captures to load fiat/USDC balances.
+- **PayPal Payment integration**: Multi-currency checkout orders and captures to load the fiat balance, with idempotent crediting, certificate-verified webhooks, and **refund/reversal handling** that debits the ledger. Order lifecycle is recorded in a `payments` table for reconciliation.
 - **KYC Verification Pipeline**: Identity verification tracking (Sumsub/Veriff integrations) with webhook callbacks to transition status (`PENDING` -> `APPROVED` / `REJECTED`).
 - **Encrypted Card Storage**: Sensitive credit card numbers and CVVs are encrypted at rest using AES-256-GCM. Nonces and authentication tags are appended dynamically to secure details.
 
@@ -126,8 +126,7 @@ WalletApp.slnx
 │   ├── WalletApp.API             # ASP.NET Core Web API, controllers, and middlewares
 │   ├── WalletApp.Application      # CQRS commands/queries, handlers, validation pipelines, and DTOs
 │   ├── WalletApp.Domain           # Entities, enums, value objects, and repository interfaces
-│   ├── WalletApp.Infrastructure   # EF Core, PostgreSQL mappings, Solana Client, PayPal & MonCash Clients
-│   ├── WalletApp.Security         # Argon2id service, AES-GCM encryption, OTP generation, and JWT generator
+│   ├── WalletApp.Infrastructure   # EF Core, Solana/PayPal/MonCash clients, MailKit, Redis, and Security/ (Argon2id, AES-GCM, RS256 JWT, OTP)
 │   └── WalletApp.Shared           # Result Pattern primitives
 └── tests/
     ├── WalletApp.UnitTests        # Unit tests using xUnit, Moq, and FluentAssertions
@@ -248,7 +247,7 @@ All routes are prefixed with `/api/`. Endpoints are protected via JWT authorizat
 | **POST** | `auth/forgot-password` | Requests a password reset OTP code. | Public |
 | **POST** | `auth/reset-password` | Resets password using the recovery OTP code. | Public |
 | **POST** | `auth/refresh` | Refreshes expired access tokens using a valid refresh token. | Public |
-| **POST** | `auth/logout` | Revokes the current session and invalidates tokens. | Authorized |
+| **POST** | `auth/logout` | Revokes the refresh session and **blacklists the current access token** (by `jti`) so it stops working immediately. | Authorized |
 
 ### Wallet Endpoints (`/api/wallet`)
 
@@ -256,7 +255,7 @@ All routes are prefixed with `/api/`. Endpoints are protected via JWT authorizat
 | :--- | :--- | :--- | :--- |
 | **GET** | `wallet` | Retrieves all derived wallets (BTC, EVM, SOL) for the user. | Authorized |
 | **GET** | `wallet/balance` | Fetches live network balances + live USD prices (CoinGecko oracle). | Authorized |
-| **GET** | `wallet/transactions` | Returns the user's crypto transaction history. | Authorized |
+| **GET** | `wallet/transactions` | Returns the user's crypto transaction history (paginated: `?page=&pageSize=`, newest-first). | Authorized |
 | **POST** | `wallet/send/request-otp` | Issues the one-time code (email/SMS) required to confirm a transfer. | Authorized |
 | **POST** | `wallet/send` | Signs and broadcasts a transaction to the network. | Authorized |
 | **POST** | `wallet/ret/register` | Receiver publishes its current rotating Entry Token (safetix RET). | Authorized |
@@ -267,7 +266,7 @@ All routes are prefixed with `/api/`. Endpoints are protected via JWT authorizat
 | Method | Route | Description | Authentication |
 | :--- | :--- | :--- | :--- |
 | **POST** | `remittance/send` | Triggers a MonCash remittance to a Haitian phone number. | Authorized |
-| **GET** | `remittance/history` | Fetches user's historical remittance transfers. | Authorized |
+| **GET** | `remittance/history` | Fetches user's historical remittance transfers (paginated: `?page=&pageSize=`, newest-first). | Authorized |
 | **POST** | `remittance/webhook/moncash` | Public callback to update transaction state. | Public |
 
 ### KYC Endpoints (`/api/kyc`)
@@ -291,14 +290,14 @@ All routes are prefixed with `/api/`. Endpoints are protected via JWT authorizat
 | Method | Route | Description | Authentication |
 | :--- | :--- | :--- | :--- |
 | **POST** | `paypal/create-order` | Generates a checkout order and returns the approval URL. | Authorized |
-| **POST** | `paypal/capture-order` | Captures order funds once approved on PayPal. | Authorized |
-| **POST** | `paypal/webhook` | Listens to order status notifications. | Public |
+| **POST** | `paypal/capture-order` | Captures order funds once approved; credits the balance (idempotent). Returns a restart hint on `INSTRUMENT_DECLINED`. | Authorized |
+| **POST** | `paypal/webhook` | Certificate-verified webhook; **credits** on completed capture and **debits** on refund/reversal (idempotent). | Public |
 
 ---
 
 ## Security & Cryptography
 
-This platform relies on strong security designs implemented inside the `WalletApp.Security` project:
+This platform relies on strong security designs implemented under `WalletApp.Infrastructure/Security`:
 
 ### Argon2 Password Hashing
 
@@ -346,9 +345,13 @@ Application configuration options live in `src/WalletApp.API/appsettings.json`:
     "DefaultConnection": "Host=localhost;Database=WalletDb;Username=postgres;Password=yourpassword"
   },
   "JwtSettings": {
-    "SecretKey": "super-secret-key-at-least-32-characters-long",
     "Issuer": "WalletAppAPI",
-    "Audience": "WalletAppClient"
+    "Audience": "WalletAppClient",
+    "AccessTokenExpirationMinutes": 15,
+    "RefreshTokenExpirationDays": 7
+  },
+  "Jwt": {
+    "RsaPrivateKey": ""
   },
   "Encryption": {
     "CardKey": "32-byte-hex-string-for-aes-256-gcm-key"
@@ -361,10 +364,24 @@ Application configuration options live in `src/WalletApp.API/appsettings.json`:
   "PayPal": {
     "ClientId": "sandbox-paypal-id",
     "ClientSecret": "sandbox-paypal-secret",
-    "IsSandbox": "true"
+    "IsSandbox": "true",
+    "WebhookId": "your-paypal-webhook-id"
+  },
+  "Email": {
+    "Host": "smtp.example.com",
+    "Port": 587,
+    "Username": "apikey-or-user",
+    "Password": "smtp-password",
+    "FromAddress": "no-reply@walletapp.com",
+    "FromName": "WalletApp",
+    "UseStartTls": true
   }
 }
 ```
+
+- **Tokens are signed with RS256.** In production, inject the PEM private key via `Jwt:RsaPrivateKey` (env / Key Vault) — `ProductionConfigValidator` requires it. In development the app generates and persists a key automatically.
+- **`PayPal:WebhookId`** comes from the PayPal dashboard when you register the `/api/v1/paypal/webhook` endpoint; it is required to verify webhook signatures.
+- **`Email:Host`** enables real SMTP delivery of OTP/verification emails (MailKit). Without it, the app logs emails only (development) — and `ProductionConfigValidator` blocks Production startup until it is set.
 
 > [!WARNING]
 > The configured secrets and tokens in source control are for local development. Replace these values with secrets fetched from Environment Variables or secure Key Vault vaults in production deployment environments.
@@ -437,9 +454,21 @@ Using **OpenTelemetry**, the application publishes telemetry instrumentation:
 
 ### Health Checks
 
-A readiness probe monitoring database connectivity is configured at:
-- **Route**: `GET /health`
-- **Output**: Returns `Healthy` (200 OK) if the PostgreSQL database is reachable. Otherwise returns `Unhealthy` (503 Service Unavailable).
+Three probes are exposed:
+- **`GET /health`** — aggregate of all checks.
+- **`GET /health/live`** — liveness (process up; no dependency checks).
+- **`GET /health/ready`** — readiness; all `ready`-tagged dependencies must be healthy.
+
+| Check | Tags | What it verifies |
+| :--- | :--- | :--- |
+| `postgres` | `db`, `ready` | PostgreSQL reachable |
+| `redis` | `cache`, `ready` | Redis reachable (only when configured) |
+| `solana-rpc` | `blockchain`, `ready` | Solana RPC node reachable |
+| `key-vault` | `security`, `ready` | Encrypt/decrypt round-trip succeeds |
+| `paypal` | `external`, `payments` | PayPal credentials + webhook id configured (informational, **not** gating readiness) |
+| `moncash` | `external`, `payments` | MonCash credentials configured (informational) |
+
+The `paypal`/`moncash` checks are deliberately **configuration** checks (Degraded when unconfigured) rather than live API pings, to avoid hitting the payment providers on every probe.
 
 ---
 
@@ -479,6 +508,39 @@ Licensed under the **MIT License**. See [LICENSE](LICENSE) for details.
 ---
 
 ## Changelog
+
+### 2026-06-30 — PayPal hardening & refunds, reconciliation, email (MailKit), token revocation, pagination
+
+**Payments — PayPal hardening (Orders v2 compliant)**
+- **Real webhook verification**: replaced the HMAC stub with PayPal's certificate-based scheme via `POST /v1/notifications/verify-webhook-signature`. The webhook now reads the real `PAYPAL-TRANSMISSION-*` / `PAYPAL-CERT-URL` / `PAYPAL-AUTH-ALGO` headers, **fails closed**, and requires `PayPal:WebhookId`.
+- **Idempotency**: `PayPal-Request-Id` is now sent on create/capture (capture keyed on the order id), so the resilience handler's auto-retry can never create a duplicate order or **double-charge**.
+- **OAuth token caching**: the access token is cached (`IMemoryCache`) until shortly before expiry instead of being requested on every call.
+- **Refunds & reversals**: the webhook now **debits** the ledger on `PAYMENT.CAPTURE.REFUNDED` / `PAYMENT.CAPTURE.REVERSED` (idempotent on the refund id) in addition to crediting on `PAYMENT.CAPTURE.COMPLETED` — closes a money-loss gap where a refunded top-up kept its balance.
+- **Capture error handling**: `INSTRUMENT_DECLINED` / `PAYER_ACTION_REQUIRED` are surfaced so the client can restart the PayPal approval instead of seeing an opaque error.
+- **Multi-currency amounts**: `value` is formatted with the correct decimals per currency (whole-number for `JPY`/`HUF`/`TWD`).
+- The order's `custom_id` carries the user id so the unauthenticated webhook can attribute the payment.
+
+**Payments — Reconciliation ledger**
+- New `Payment` entity + `payments` table (`IPaymentRepository`, `IPaymentService`) recording each order's lifecycle (`CREATED` → `COMPLETED`/`FAILED`) for reconciliation against the provider dashboard, plus the `AddPayments` EF migration.
+
+**Notifications — Email delivery (MailKit)**
+- Added `SmtpEmailSender` (MailKit/MimeKit) that sends OTP, account-activation and verification emails over SMTP when `Email:Host` is configured; otherwise falls back to the log-only sender for development. Added the `Email` configuration section + `EmailOptions`.
+
+**Security**
+- **Access-token revocation on logout**: `ITokenBlacklist` (Redis-backed, in-memory fallback) keyed by the token `jti`; the JWT middleware (`OnTokenValidated`) now rejects a revoked token immediately instead of letting it live until expiry.
+- **RS256 signing key fix**: the dev key is persisted to a writable volume (Dockerfile creates/`chown`s `/app/keys`, compose mounts `jwt_keys`), fixing the container crash on read-only `/app`. `ProductionConfigValidator` now also requires `Jwt:RsaPrivateKey`, `PayPal:WebhookId` and `Email:Host`; the dead `JwtSettings:SecretKey` was removed.
+- **Per-endpoint rate limiting**: the `auth` limiter now also guards PayPal create/capture, `wallet/send`, `wallet/send/request-otp`, `wallet/ret/resolve` and `remittance/send`.
+
+**API quality**
+- **Pagination**: `GET /wallet/transactions` and `GET /remittance/history` accept `?page=&pageSize=` (default 1/20, max 100) and return a `PagedResult<T>` (items + page/size/total/totalPages), newest-first.
+- **KYC webhook handler**: the `kyc/webhook` endpoint now deserializes the payload and applies it via `KycService.ProcessWebhookAsync`, which is **idempotent** (a redelivered event writes no duplicate audit log).
+- **Deterministic seed data**: seeded rows use a static `CreatedAt`, fixing the EF Core `PendingModelChangesWarning` that crashed startup; added the `MakeSeedTimestampsDeterministic` migration.
+
+**Operations — Health checks**
+- Added `key-vault` (functional encrypt/decrypt round-trip, part of readiness), `paypal` and `moncash` (configuration-readiness, informational, not gating `/health/ready`).
+
+**Testing**
+- Added PayPal webhook-parsing, currency-formatting, ledger-debit, token-blacklist + pagination-clamp, KYC-webhook, and wallet-send OTP-guard unit tests.
 
 ### 2026-06-30 — PayPal balance ledger, Docker Compose stack & CI
 
