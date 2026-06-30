@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Text;
@@ -43,7 +44,7 @@ namespace WalletApp.Infrastructure.External.PayPal
             return doc.RootElement.GetProperty("access_token").GetString() ?? "";
         }
 
-        public async Task<PayPalOrderResponse> CreateOrderAsync(PayPalCreateOrderRequest request)
+        public async Task<PayPalOrderResponse> CreateOrderAsync(Guid userId, PayPalCreateOrderRequest request)
         {
             var accessToken = await GetAccessTokenAsync();
 
@@ -55,10 +56,14 @@ namespace WalletApp.Infrastructure.External.PayPal
                     new
                     {
                         description = request.Description,
+                        // Attribute the order to the user so the capture webhook (which has no
+                        // auth context) can credit the right ledger. PayPal echoes custom_id
+                        // back on the capture resource.
+                        custom_id = userId.ToString(),
                         amount = new
                         {
                             currency_code = request.Currency,
-                            value = request.Amount.ToString("F2")
+                            value = request.Amount.ToString("F2", CultureInfo.InvariantCulture)
                         }
                     }
                 },
@@ -120,7 +125,9 @@ namespace WalletApp.Infrastructure.External.PayPal
                 .GetProperty("payments")
                 .GetProperty("captures")[0];
 
-            var amount = decimal.Parse(captureUnit.GetProperty("amount").GetProperty("value").GetString() ?? "0");
+            var amount = decimal.Parse(
+                captureUnit.GetProperty("amount").GetProperty("value").GetString() ?? "0",
+                CultureInfo.InvariantCulture);
             var currency = captureUnit.GetProperty("amount").GetProperty("currency_code").GetString() ?? "USD";
             var txId = captureUnit.GetProperty("id").GetString() ?? "";
             var status = captureUnit.GetProperty("status").GetString() ?? "";
@@ -133,6 +140,61 @@ namespace WalletApp.Infrastructure.External.PayPal
                 Currency = currency,
                 Status = status
             };
+        }
+
+        public PayPalCaptureEvent? ParseCaptureCompletedEvent(string rawBody)
+        {
+            if (string.IsNullOrWhiteSpace(rawBody))
+                return null;
+
+            try
+            {
+                using var doc = JsonDocument.Parse(rawBody);
+                var root = doc.RootElement;
+
+                if (!root.TryGetProperty("event_type", out var eventType) ||
+                    eventType.GetString() != "PAYMENT.CAPTURE.COMPLETED")
+                    return null;
+
+                if (!root.TryGetProperty("resource", out var resource))
+                    return null;
+
+                var captureId = resource.TryGetProperty("id", out var idEl) ? idEl.GetString() : null;
+                if (string.IsNullOrWhiteSpace(captureId))
+                    return null;
+
+                if (!resource.TryGetProperty("custom_id", out var customEl) ||
+                    !Guid.TryParse(customEl.GetString(), out var userId) ||
+                    userId == Guid.Empty)
+                    return null;
+
+                decimal amount = 0m;
+                var currency = "USD";
+                if (resource.TryGetProperty("amount", out var amt))
+                {
+                    if (amt.TryGetProperty("value", out var valueEl) &&
+                        decimal.TryParse(valueEl.GetString(), NumberStyles.Any, CultureInfo.InvariantCulture, out var parsed))
+                        amount = parsed;
+                    if (amt.TryGetProperty("currency_code", out var currencyEl))
+                        currency = currencyEl.GetString() ?? "USD";
+                }
+
+                if (amount <= 0m)
+                    return null;
+
+                return new PayPalCaptureEvent
+                {
+                    CaptureId = captureId,
+                    UserId = userId,
+                    Amount = amount,
+                    Currency = currency
+                };
+            }
+            catch (JsonException)
+            {
+                // Malformed body — treat as nothing to process (signature already validated upstream).
+                return null;
+            }
         }
     }
 }

@@ -15,6 +15,16 @@ public interface ICardService
 
 public interface IPayPalService
 {
-    Task<PayPalOrderResponse> CreateOrderAsync(PayPalCreateOrderRequest request);
+    /// <summary>
+    /// Creates a PayPal order. <paramref name="userId"/> is stamped on the order as
+    /// <c>custom_id</c> so the (unauthenticated) capture webhook can attribute the payment.
+    /// </summary>
+    Task<PayPalOrderResponse> CreateOrderAsync(Guid userId, PayPalCreateOrderRequest request);
     Task<PayPalCaptureResponse> CaptureOrderAsync(PayPalCaptureRequest request);
+
+    /// <summary>
+    /// Parses a raw PayPal webhook body, returning the event when it is a completed capture
+    /// carrying a valid user <c>custom_id</c> and positive amount; otherwise <c>null</c>.
+    /// </summary>
+    PayPalCaptureEvent? ParseCaptureCompletedEvent(string rawBody);
 }
