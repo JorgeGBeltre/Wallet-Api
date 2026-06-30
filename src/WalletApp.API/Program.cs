@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using System.Threading.RateLimiting;
 using OpenTelemetry.Metrics;
@@ -189,6 +190,17 @@ try
 
     // ─── Build ────────────────────────────────────────────────────────────────
     var app = builder.Build();
+
+    // ─── Auto-apply EF Core migrations on startup (Development / containers) ───
+    // Keeps `docker compose up` self-contained. In production, migrations should be
+    // applied by the deploy pipeline instead.
+    if (app.Environment.IsDevelopment())
+    {
+        using var scope = app.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<WalletApp.Infrastructure.Data.ApplicationDbContext>();
+        db.Database.Migrate();
+        Log.Information("Database migrations applied.");
+    }
 
     // ─── Middleware Pipeline ──────────────────────────────────────────────────
     app.UseMiddleware<GlobalExceptionMiddleware>();

@@ -392,6 +392,29 @@ The server binds by default to:
 - HTTPS: `https://localhost:7210`
 - HTTP: `http://localhost:5280`
 
+### Running with Docker Compose
+
+The `docker-compose.yml` brings up the **full stack** — PostgreSQL, Redis and the API — and is
+self-contained: EF Core migrations are **applied automatically on startup** (in `Development`), so
+there is no manual migration step.
+
+```bash
+# PayPal credentials are read from a git-ignored .env file (see .env.example)
+cp .env.example .env   # then fill in your PayPal sandbox client id/secret
+
+docker compose up -d --build
+```
+
+This starts:
+- `db` — PostgreSQL 17 (`localhost:5432`)
+- `redis` — Redis 7 (`localhost:6379`, required by the safetix RET registry)
+- `api` — the Web API (`localhost:8080` / `8081`), which auto-applies migrations and reads PayPal
+  credentials from `.env`.
+
+> **Secrets:** PayPal credentials are **never** committed. Locally with `dotnet run` they come from
+> [.NET User Secrets](https://learn.microsoft.com/aspnet/core/security/app-secrets); in Docker they
+> come from `.env` (git-ignored). In production, supply them via environment variables / Key Vault.
+
 ---
 
 ## Observability
@@ -456,6 +479,22 @@ Licensed under the **MIT License**. See [LICENSE](LICENSE) for details.
 ---
 
 ## Changelog
+
+### 2026-06-30 — PayPal balance ledger, Docker Compose stack & CI
+
+**Payments — Fiat balance ledger**
+- Added an append-only `LedgerEntry` ledger (`ILedgerRepository`/`LedgerRepository`, `ILedgerService`/`LedgerService`) with a unique `Reference` index for **idempotent** credits, plus the `AddLedgerEntries` EF migration.
+- `POST /api/v1/paypal/capture-order` now **credits the user's USD balance** on a successful capture (idempotent on the PayPal capture id, so a retried capture or the webhook never double-credits).
+- `GET /api/v1/wallet/balance` now includes the USD cash balance (PayPal top-ups) in the asset list and total.
+- Added the missing `PayPal` configuration section; credentials are loaded from User Secrets (local) / `.env` (Docker) / env vars (prod) — never committed.
+
+**Infrastructure — Docker Compose & startup**
+- `docker-compose.yml` now runs **Redis** (required by the safetix RET registry) alongside PostgreSQL and the API, and injects PayPal credentials from a git-ignored `.env`.
+- EF Core migrations are **applied automatically on startup** in `Development`, making `docker compose up` self-contained.
+- Added `.gitignore` (`.env`, `bin/obj`, logs) and `.env.example`.
+
+**CI/CD**
+- The pipeline now spins up the **full Docker Compose stack** and verifies the API boots and applies migrations (replacing the image-only build check).
 
 ### 2026-06-29 — Safetix P2P transfers, history, transaction OTP & price oracle
 
