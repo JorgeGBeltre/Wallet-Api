@@ -38,7 +38,7 @@ namespace WalletApp.API.Controllers
         {
             try
             {
-                var result = await _payPalService.CreateOrderAsync(request);
+                var result = await _payPalService.CreateOrderAsync(CurrentUserId, request);
                 return Ok(result);
             }
             catch (Exception ex)
@@ -87,7 +87,19 @@ namespace WalletApp.API.Controllers
             if (!_signatureValidator.IsValid("PayPal", rawBody, signature))
                 return Unauthorized();
 
-            // TODO: deserialize rawBody and process PayPal events.
+            // Credit the user's fiat ledger server-side. This is the source of truth that
+            // prevents client-only fraud: even if the app never calls capture-order, the
+            // payment is recorded here. Idempotent on the capture id, so it never
+            // double-credits alongside the capture-order endpoint.
+            var captureEvent = _payPalService.ParseCaptureCompletedEvent(rawBody);
+            if (captureEvent is not null)
+            {
+                await _ledgerService.CreditAsync(
+                    captureEvent.UserId, captureEvent.Currency, captureEvent.Amount,
+                    "PAYPAL_TOPUP", captureEvent.CaptureId, "PayPal top-up (webhook)");
+            }
+
+            // Always 200 for understood requests so PayPal stops retrying the delivery.
             return Ok();
         }
     }

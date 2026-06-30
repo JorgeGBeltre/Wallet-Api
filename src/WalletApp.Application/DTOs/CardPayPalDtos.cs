@@ -75,4 +75,17 @@ namespace WalletApp.Application.DTOs
         public string Currency { get; set; } = string.Empty;
         public string Status { get; set; } = string.Empty;
     }
+
+    /// <summary>
+    /// A completed-capture webhook event, parsed from PayPal's <c>PAYMENT.CAPTURE.COMPLETED</c>
+    /// payload. <see cref="CaptureId"/> equals the capture id returned by capture-order, so
+    /// crediting the ledger with it as the reference is idempotent across both paths.
+    /// </summary>
+    public class PayPalCaptureEvent
+    {
+        public string CaptureId { get; set; } = string.Empty;
+        public Guid UserId { get; set; }
+        public decimal Amount { get; set; }
+        public string Currency { get; set; } = "USD";
+    }
 }
