@@ -1,4 +1,5 @@
 using System.Net.Http;
+using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using WalletApp.Infrastructure.External.PayPal;
@@ -7,9 +8,12 @@ namespace WalletApp.UnitTests.Payments;
 
 public sealed class PayPalWebhookParsingTests
 {
+    private static IMemoryCache NewCache() => new MemoryCache(new MemoryCacheOptions());
+
     private readonly PayPalService _sut = new(
         new HttpClient(),
         new ConfigurationBuilder().Build(),
+        NewCache(),
         new Mock<ILogger<PayPalService>>().Object);
 
     private static string CaptureCompletedBody(string customId, string value = "25.00", string currency = "USD")
@@ -93,6 +97,7 @@ public sealed class PayPalWebhookParsingTests
             new ConfigurationBuilder()
                 .AddInMemoryCollection(new Dictionary<string, string?> { ["PayPal:WebhookId"] = "WH-TEST" })
                 .Build(),
+            NewCache(),
             new Mock<ILogger<PayPalService>>().Object);
         var missing = new Application.DTOs.PayPalWebhookHeaders("SHA256withRSA", "", "", "", "");
 

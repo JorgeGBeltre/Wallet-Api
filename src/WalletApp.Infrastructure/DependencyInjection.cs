@@ -122,6 +122,8 @@ public static class DependencyInjection
             .AddStandardResilienceHandler();
 
         // ─── External HTTP Clients (retry + circuit breaker + timeout) ─────────
+        // In-memory cache used to reuse the PayPal OAuth token across requests.
+        services.AddMemoryCache();
         services.AddHttpClient<IPayPalService, PayPalService>()
             .AddStandardResilienceHandler();
         services.AddHttpClient<IMonCashClient, MonCashClient>()

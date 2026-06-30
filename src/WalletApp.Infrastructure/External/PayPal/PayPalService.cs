@@ -6,6 +6,7 @@ using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
 using System.Threading.Tasks;
+using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using WalletApp.Application.DTOs;
@@ -15,16 +16,20 @@ namespace WalletApp.Infrastructure.External.PayPal
 {
     public class PayPalService : IPayPalService
     {
+        private const string TokenCacheKey = "PayPal:AccessToken";
+
         private readonly HttpClient _httpClient;
+        private readonly IMemoryCache _cache;
         private readonly ILogger<PayPalService> _logger;
         private readonly string _clientId;
         private readonly string _clientSecret;
         private readonly string _baseUrl;
         private readonly string _webhookId;
 
-        public PayPalService(HttpClient httpClient, IConfiguration config, ILogger<PayPalService> logger)
+        public PayPalService(HttpClient httpClient, IConfiguration config, IMemoryCache cache, ILogger<PayPalService> logger)
         {
             _httpClient = httpClient;
+            _cache = cache;
             _logger = logger;
             _clientId = config["PayPal:ClientId"] ?? "";
             _clientSecret = config["PayPal:ClientSecret"] ?? "";
@@ -37,6 +42,11 @@ namespace WalletApp.Infrastructure.External.PayPal
 
         private async Task<string> GetAccessTokenAsync()
         {
+            // PayPal tokens are valid for ~9h; reuse the cached one until it nears expiry
+            // instead of requesting a fresh token on every API call.
+            if (_cache.TryGetValue(TokenCacheKey, out string? cached) && !string.IsNullOrEmpty(cached))
+                return cached;
+
             var credentials = Convert.ToBase64String(Encoding.UTF8.GetBytes($"{_clientId}:{_clientSecret}"));
             var request = new HttpRequestMessage(HttpMethod.Post, $"{_baseUrl}/v1/oauth2/token");
             request.Headers.Authorization = new AuthenticationHeaderValue("Basic", credentials);
@@ -46,8 +56,16 @@ namespace WalletApp.Infrastructure.External.PayPal
             response.EnsureSuccessStatusCode();
 
             var json = await response.Content.ReadAsStringAsync();
-            var doc = JsonDocument.Parse(json);
-            return doc.RootElement.GetProperty("access_token").GetString() ?? "";
+            using var doc = JsonDocument.Parse(json);
+            var root = doc.RootElement;
+            var token = root.GetProperty("access_token").GetString() ?? "";
+
+            // Cache until shortly before the token expires (60s safety margin).
+            var expiresIn = root.TryGetProperty("expires_in", out var exp) ? exp.GetInt32() : 300;
+            var ttl = TimeSpan.FromSeconds(Math.Max(30, expiresIn - 60));
+            _cache.Set(TokenCacheKey, token, ttl);
+
+            return token;
         }
 
         public async Task<PayPalOrderResponse> CreateOrderAsync(Guid userId, PayPalCreateOrderRequest request)
