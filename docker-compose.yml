@@ -48,6 +48,11 @@ services:
       - PayPal__ClientId=${PAYPAL_CLIENT_ID}
       - PayPal__ClientSecret=${PAYPAL_CLIENT_SECRET}
       - PayPal__IsSandbox=true
+      # Dev JWT signing key: persisted to a writable volume so the same key
+      # survives restarts. In production, inject Jwt__RsaPrivateKey instead.
+      - Jwt__RsaKeyFile=/app/keys/jwt-signing-key.pem
+    volumes:
+      - jwt_keys:/app/keys
     depends_on:
       db:
         condition: service_healthy
@@ -56,3 +61,4 @@ services:
 
 volumes:
   postgres_data:
+  jwt_keys:
