@@ -11,6 +11,7 @@ using WalletApp.Infrastructure.Data.Repositories;
 using WalletApp.Infrastructure.External.MonCash;
 using WalletApp.Infrastructure.External.Notifications;
 using WalletApp.Infrastructure.External.PayPal;
+using WalletApp.Infrastructure.External.Prices;
 using WalletApp.Infrastructure.Redis;
 using WalletApp.Infrastructure.Security;
 using WalletApp.Infrastructure.Security.Services;
@@ -109,6 +110,14 @@ public static class DependencyInjection
         services.AddScoped<IEthereumBlockchainService, EthereumBlockchainService>();
         // Bitcoin queries a block explorer over HTTP — apply RPC resilience.
         services.AddHttpClient<IBitcoinBlockchainService, BitcoinBlockchainService>()
+            .AddStandardResilienceHandler();
+
+        // ─── Price oracle (USD spot prices via CoinGeckos free API) ────────────
+        services.AddHttpClient<IPriceOracle, CoinGeckoPriceOracle>(client =>
+            {
+                client.BaseAddress = new Uri("https://api.coingecko.com/api/v3/");
+                client.Timeout = TimeSpan.FromSeconds(10);
+            })
             .AddStandardResilienceHandler();
 
         // ─── External HTTP Clients (retry + circuit breaker + timeout) ─────────

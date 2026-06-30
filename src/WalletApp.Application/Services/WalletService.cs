@@ -25,6 +25,7 @@ namespace WalletApp.Application.Services
         private readonly ISolanaBlockchainService _solanaService;
         private readonly IEthereumBlockchainService _ethereumService;
         private readonly IBitcoinBlockchainService _bitcoinService;
+        private readonly IPriceOracle _priceOracle;
 
         public WalletService(
             IWalletRepository walletRepository,
@@ -33,7 +34,8 @@ namespace WalletApp.Application.Services
             IKeyVaultService keyVaultService,
             ISolanaBlockchainService solanaService,
             IEthereumBlockchainService ethereumService,
-            IBitcoinBlockchainService bitcoinService)
+            IBitcoinBlockchainService bitcoinService,
+            IPriceOracle priceOracle)
         {
             _walletRepository = walletRepository;
             _transactionRepository = transactionRepository;
@@ -42,6 +44,7 @@ namespace WalletApp.Application.Services
             _solanaService = solanaService;
             _ethereumService = ethereumService;
             _bitcoinService = bitcoinService;
+            _priceOracle = priceOracle;
         }
 
         public async Task<List<Wallet>> CreateHdWalletsForUserAsync(User user)
@@ -126,10 +129,12 @@ namespace WalletApp.Application.Services
             var assets = new List<AssetBalance>();
             decimal totalUsd = 0;
 
-            // Define conversion prices
-            decimal btcPrice = 92450.00m;
-            decimal ethPrice = 3120.50m;
-            decimal usdcPrice = 1.00m;
+            // Live USD spot prices (cached + graceful fallback inside the oracle).
+            var prices = await _priceOracle.GetUsdPricesAsync();
+            decimal btcPrice = prices.GetValueOrDefault("BTC", 0m);
+            decimal ethPrice = prices.GetValueOrDefault("ETH", 0m);
+            decimal usdcPrice = prices.GetValueOrDefault("USDC", 1.00m);
+            decimal solPrice = prices.GetValueOrDefault("SOL", 0m);
 
             foreach (var wallet in wallets)
             {
@@ -174,7 +179,6 @@ namespace WalletApp.Application.Services
                 {
                     // Real blockchain call for Solana
                     decimal solBalance = await _solanaService.GetBalanceAsync(wallet.PublicAddress);
-                    decimal solPrice = 145.50m; // Example price
                     decimal solUsd = solBalance * solPrice;
                     assets.Add(new AssetBalance("SOL", "Solana (Devnet)", solBalance, solUsd, wallet.PublicAddress));
 
