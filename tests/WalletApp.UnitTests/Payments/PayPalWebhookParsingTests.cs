@@ -1,13 +1,16 @@
 using System.Net.Http;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging;
 using WalletApp.Infrastructure.External.PayPal;
 
 namespace WalletApp.UnitTests.Payments;
 
 public sealed class PayPalWebhookParsingTests
 {
-    private readonly PayPalService _sut =
-        new(new HttpClient(), new ConfigurationBuilder().Build());
+    private readonly PayPalService _sut = new(
+        new HttpClient(),
+        new ConfigurationBuilder().Build(),
+        new Mock<ILogger<PayPalService>>().Object);
 
     private static string CaptureCompletedBody(string customId, string value = "25.00", string currency = "USD")
         => $$"""
@@ -69,5 +72,32 @@ public sealed class PayPalWebhookParsingTests
     public void ReturnsNull_ForEmptyOrMalformedBody(string body)
     {
         _sut.ParseCaptureCompletedEvent(body).Should().BeNull();
+    }
+
+    [Fact]
+    public async Task VerifyWebhookSignature_FailsClosed_WhenWebhookIdMissing()
+    {
+        // _sut is built with empty config → no PayPal:WebhookId.
+        var headers = new Application.DTOs.PayPalWebhookHeaders("SHA256withRSA", "https://api.paypal.com/cert", "tx-1", "sig", "2026-01-01T00:00:00Z");
+
+        var result = await _sut.VerifyWebhookSignatureAsync(headers, CaptureCompletedBody(Guid.NewGuid().ToString()));
+
+        result.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task VerifyWebhookSignature_FailsClosed_WhenTransmissionHeadersMissing()
+    {
+        var configured = new PayPalService(
+            new HttpClient(),
+            new ConfigurationBuilder()
+                .AddInMemoryCollection(new Dictionary<string, string?> { ["PayPal:WebhookId"] = "WH-TEST" })
+                .Build(),
+            new Mock<ILogger<PayPalService>>().Object);
+        var missing = new Application.DTOs.PayPalWebhookHeaders("SHA256withRSA", "", "", "", "");
+
+        var result = await configured.VerifyWebhookSignatureAsync(missing, CaptureCompletedBody(Guid.NewGuid().ToString()));
+
+        result.Should().BeFalse();
     }
 }

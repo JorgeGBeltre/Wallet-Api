@@ -1,11 +1,13 @@
 using System;
 using System.Globalization;
+using System.IO;
 using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging;
 using WalletApp.Application.DTOs;
 using WalletApp.Application.Interfaces;
 
@@ -14,15 +16,19 @@ namespace WalletApp.Infrastructure.External.PayPal
     public class PayPalService : IPayPalService
     {
         private readonly HttpClient _httpClient;
+        private readonly ILogger<PayPalService> _logger;
         private readonly string _clientId;
         private readonly string _clientSecret;
         private readonly string _baseUrl;
+        private readonly string _webhookId;
 
-        public PayPalService(HttpClient httpClient, IConfiguration config)
+        public PayPalService(HttpClient httpClient, IConfiguration config, ILogger<PayPalService> logger)
         {
             _httpClient = httpClient;
+            _logger = logger;
             _clientId = config["PayPal:ClientId"] ?? "";
             _clientSecret = config["PayPal:ClientSecret"] ?? "";
+            _webhookId = config["PayPal:WebhookId"] ?? "";
             // Sandbox for testing, change to live for production:
             _baseUrl = config["PayPal:IsSandbox"] == "true"
                 ? "https://api-m.sandbox.paypal.com"
@@ -76,6 +82,9 @@ namespace WalletApp.Infrastructure.External.PayPal
 
             var httpRequest = new HttpRequestMessage(HttpMethod.Post, $"{_baseUrl}/v2/checkout/orders");
             httpRequest.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
+            // Idempotency key: the resilience handler retries failed requests, so a stable id
+            // prevents a lost response from creating duplicate orders. Stays constant across retries.
+            httpRequest.Headers.Add("PayPal-Request-Id", Guid.NewGuid().ToString("N"));
             httpRequest.Content = new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json");
 
             var response = await _httpClient.SendAsync(httpRequest);
@@ -112,6 +121,9 @@ namespace WalletApp.Infrastructure.External.PayPal
 
             var httpRequest = new HttpRequestMessage(HttpMethod.Post, $"{_baseUrl}/v2/checkout/orders/{request.OrderId}/capture");
             httpRequest.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
+            // Idempotency key derived from the order id: a retried capture (resilience handler
+            // or a double client tap) returns the original capture instead of charging twice.
+            httpRequest.Headers.Add("PayPal-Request-Id", $"cap-{request.OrderId}");
             httpRequest.Content = new StringContent("{}", Encoding.UTF8, "application/json");
 
             var response = await _httpClient.SendAsync(httpRequest);
@@ -194,6 +206,76 @@ namespace WalletApp.Infrastructure.External.PayPal
             {
                 // Malformed body — treat as nothing to process (signature already validated upstream).
                 return null;
+            }
+        }
+
+        public async Task<bool> VerifyWebhookSignatureAsync(PayPalWebhookHeaders headers, string rawBody)
+        {
+            // Fail closed: without a configured webhook id we cannot verify, so reject.
+            if (string.IsNullOrWhiteSpace(_webhookId))
+            {
+                _logger.LogError("PayPal:WebhookId is not configured; rejecting unverifiable webhook.");
+                return false;
+            }
+
+            if (string.IsNullOrWhiteSpace(headers.TransmissionId) ||
+                string.IsNullOrWhiteSpace(headers.TransmissionSig) ||
+                string.IsNullOrWhiteSpace(headers.CertUrl) ||
+                string.IsNullOrWhiteSpace(rawBody))
+            {
+                _logger.LogWarning("PayPal webhook rejected: missing transmission headers or body.");
+                return false;
+            }
+
+            try
+            {
+                var accessToken = await GetAccessTokenAsync();
+
+                // Build the verify payload. webhook_event must be the EXACT bytes PayPal sent —
+                // WriteRawValue injects the raw JSON verbatim so the signature check is not broken
+                // by re-serialization.
+                using var stream = new MemoryStream();
+                using (var writer = new Utf8JsonWriter(stream))
+                {
+                    writer.WriteStartObject();
+                    writer.WriteString("auth_algo", headers.AuthAlgo);
+                    writer.WriteString("cert_url", headers.CertUrl);
+                    writer.WriteString("transmission_id", headers.TransmissionId);
+                    writer.WriteString("transmission_sig", headers.TransmissionSig);
+                    writer.WriteString("transmission_time", headers.TransmissionTime);
+                    writer.WriteString("webhook_id", _webhookId);
+                    writer.WritePropertyName("webhook_event");
+                    writer.WriteRawValue(rawBody);
+                    writer.WriteEndObject();
+                }
+
+                var httpRequest = new HttpRequestMessage(
+                    HttpMethod.Post, $"{_baseUrl}/v1/notifications/verify-webhook-signature");
+                httpRequest.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
+                httpRequest.Content = new ByteArrayContent(stream.ToArray());
+                httpRequest.Content.Headers.ContentType = new MediaTypeHeaderValue("application/json");
+
+                var response = await _httpClient.SendAsync(httpRequest);
+                if (!response.IsSuccessStatusCode)
+                {
+                    _logger.LogWarning(
+                        "PayPal verify-webhook-signature returned {Status}; rejecting webhook.",
+                        (int)response.StatusCode);
+                    return false;
+                }
+
+                var json = await response.Content.ReadAsStringAsync();
+                using var doc = JsonDocument.Parse(json);
+                var status = doc.RootElement.TryGetProperty("verification_status", out var s)
+                    ? s.GetString()
+                    : null;
+
+                return string.Equals(status, "SUCCESS", StringComparison.Ordinal);
+            }
+            catch (JsonException ex)
+            {
+                _logger.LogWarning(ex, "PayPal webhook rejected: malformed event body.");
+                return false;
             }
         }
     }
