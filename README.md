@@ -255,8 +255,12 @@ All routes are prefixed with `/api/`. Endpoints are protected via JWT authorizat
 | Method | Route | Description | Authentication |
 | :--- | :--- | :--- | :--- |
 | **GET** | `wallet` | Retrieves all derived wallets (BTC, EVM, SOL) for the user. | Authorized |
-| **GET** | `wallet/balance` | Fetches live network balances (including Solana Devnet). | Authorized |
+| **GET** | `wallet/balance` | Fetches live network balances + live USD prices (CoinGecko oracle). | Authorized |
+| **GET** | `wallet/transactions` | Returns the user's crypto transaction history. | Authorized |
+| **POST** | `wallet/send/request-otp` | Issues the one-time code (email/SMS) required to confirm a transfer. | Authorized |
 | **POST** | `wallet/send` | Signs and broadcasts a transaction to the network. | Authorized |
+| **POST** | `wallet/ret/register` | Receiver publishes its current rotating Entry Token (safetix RET). | Authorized |
+| **POST** | `wallet/ret/resolve` | Sender resolves a scanned RET to the recipient's address (single-use). | Authorized |
 
 ### Remittance Endpoints (`/api/remittance`)
 
@@ -452,6 +456,21 @@ Licensed under the **MIT License**. See [LICENSE](LICENSE) for details.
 ---
 
 ## Changelog
+
+### 2026-06-29 — Safetix P2P transfers, history, transaction OTP & price oracle
+
+**Wallet — Safetix RET (rotating-token P2P transfers)**
+- Added `IRetRegistry` with a Redis-backed implementation (`RedisRetRegistry`, 60s TTL + atomic `GETDEL` for single-use/anti-replay) and a process-local fallback (`InMemoryRetRegistry`) when no Redis connection string is configured. Registered via DI alongside an `IConnectionMultiplexer`.
+- Added `POST /api/v1/wallet/ret/register` (`RegisterRetCommand`) — the receiver publishes its current 30s RET; and `POST /api/v1/wallet/ret/resolve` (`ResolveRetCommand`) — the sender resolves a scanned RET to the recipient's primary wallet address for the chosen network. Resolution consumes the RET and rejects self-transfers.
+
+**Wallet — Transaction OTP issuance**
+- Added `POST /api/v1/wallet/send/request-otp` (`RequestTransactionOtpCommand`) which generates a `TransactionConfirm` OTP and delivers it via the existing email/SMS notification service (previously `wallet/send` required an OTP that no endpoint issued).
+
+**Wallet — Transaction history**
+- Added `GET /api/v1/wallet/transactions` (`GetTransactionsQuery`) exposing `WalletService.GetTransactionHistoryAsync` (the service method existed but was not reachable via any controller).
+
+**Wallet — Live USD price oracle**
+- Added `IPriceOracle` + `CoinGeckoPriceOracle` (free CoinGecko simple-price API, no key), registered as a resilient typed `HttpClient` with a 60s process-wide cache and static fallback. `WalletService.GetBalancesAsync` now uses live BTC/ETH/SOL/USDC prices instead of hardcoded values.
 
 **Operations — Health Checks**
 - Added Solana RPC readiness probe (`IsHealthyAsync` on `ISolanaBlockchainService`) and a custom `SolanaRpcHealthCheck`.
