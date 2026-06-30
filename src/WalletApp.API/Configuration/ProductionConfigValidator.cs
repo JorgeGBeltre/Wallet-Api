@@ -22,6 +22,17 @@ public static class ProductionConfigValidator
             problems.Add("Encryption:CardKey must be set to a non-default value of at least 32 characters.");
         }
 
+        // JWT signing key: in Production the RS256 private key MUST be injected
+        // (env / Key Vault). Without it RsaKeyProvider falls back to generating an
+        // ephemeral key and persisting it to disk — a different key per replica,
+        // lost on restart, which silently invalidates every issued token.
+        var rsaPrivateKey = config["Jwt:RsaPrivateKey"];
+        if (string.IsNullOrWhiteSpace(rsaPrivateKey) ||
+            !rsaPrivateKey.Contains("PRIVATE KEY", StringComparison.Ordinal))
+        {
+            problems.Add("Jwt:RsaPrivateKey must be set to a PEM-encoded RSA private key (inject via env / Key Vault).");
+        }
+
         foreach (var provider in new[] { "MonCash", "PayPal", "Kyc" })
         {
             var secret = config[$"Webhooks:{provider}:Secret"];
