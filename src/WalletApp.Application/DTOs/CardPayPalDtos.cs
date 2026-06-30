@@ -88,4 +88,15 @@ namespace WalletApp.Application.DTOs
         public decimal Amount { get; set; }
         public string Currency { get; set; } = "USD";
     }
+
+    /// <summary>
+    /// The transmission headers PayPal sends with every webhook, used for asymmetric
+    /// (certificate-based) signature verification via verify-webhook-signature.
+    /// </summary>
+    public record PayPalWebhookHeaders(
+        string AuthAlgo,
+        string CertUrl,
+        string TransmissionId,
+        string TransmissionSig,
+        string TransmissionTime);
 }

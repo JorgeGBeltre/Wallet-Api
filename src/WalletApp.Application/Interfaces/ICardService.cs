@@ -27,4 +27,12 @@ public interface IPayPalService
     /// carrying a valid user <c>custom_id</c> and positive amount; otherwise <c>null</c>.
     /// </summary>
     PayPalCaptureEvent? ParseCaptureCompletedEvent(string rawBody);
+
+    /// <summary>
+    /// Verifies a webhook's authenticity using PayPal's asymmetric (certificate-based) scheme
+    /// by calling verify-webhook-signature with the transmission headers and the configured
+    /// webhook id. Fails closed (returns false) when the webhook id is unconfigured, headers
+    /// are missing, or PayPal does not return SUCCESS.
+    /// </summary>
+    Task<bool> VerifyWebhookSignatureAsync(PayPalWebhookHeaders headers, string rawBody);
 }

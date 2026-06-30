@@ -14,16 +14,13 @@ namespace WalletApp.API.Controllers
     public class PayPalController : ControllerBase
     {
         private readonly IPayPalService _payPalService;
-        private readonly IWebhookSignatureValidator _signatureValidator;
         private readonly ILedgerService _ledgerService;
 
         public PayPalController(
             IPayPalService payPalService,
-            IWebhookSignatureValidator signatureValidator,
             ILedgerService ledgerService)
         {
             _payPalService = payPalService;
-            _signatureValidator = signatureValidator;
             _ledgerService = ledgerService;
         }
 
@@ -75,16 +72,23 @@ namespace WalletApp.API.Controllers
         }
 
         /// <summary>
-        /// PayPal webhook for IPN/Events. Verified via HMAC-SHA256 signature.
+        /// PayPal webhook for payment events. Authenticity is verified with PayPal's
+        /// certificate-based scheme via verify-webhook-signature (not a shared-secret HMAC).
         /// </summary>
         [HttpPost("webhook")]
         [AllowAnonymous]
         public async Task<IActionResult> PayPalWebhook()
         {
             var rawBody = await Request.ReadRawBodyAsync();
-            var signature = Request.Headers["X-PayPal-Signature"].ToString();
 
-            if (!_signatureValidator.IsValid("PayPal", rawBody, signature))
+            var headers = new PayPalWebhookHeaders(
+                AuthAlgo: Request.Headers["PAYPAL-AUTH-ALGO"].ToString(),
+                CertUrl: Request.Headers["PAYPAL-CERT-URL"].ToString(),
+                TransmissionId: Request.Headers["PAYPAL-TRANSMISSION-ID"].ToString(),
+                TransmissionSig: Request.Headers["PAYPAL-TRANSMISSION-SIG"].ToString(),
+                TransmissionTime: Request.Headers["PAYPAL-TRANSMISSION-TIME"].ToString());
+
+            if (!await _payPalService.VerifyWebhookSignatureAsync(headers, rawBody))
                 return Unauthorized();
 
             // Credit the user's fiat ledger server-side. This is the source of truth that

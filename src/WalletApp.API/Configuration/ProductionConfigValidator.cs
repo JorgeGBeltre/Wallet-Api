@@ -33,12 +33,17 @@ public static class ProductionConfigValidator
             problems.Add("Jwt:RsaPrivateKey must be set to a PEM-encoded RSA private key (inject via env / Key Vault).");
         }
 
-        foreach (var provider in new[] { "MonCash", "PayPal", "Kyc" })
+        foreach (var provider in new[] { "MonCash", "Kyc" })
         {
             var secret = config[$"Webhooks:{provider}:Secret"];
             if (string.IsNullOrWhiteSpace(secret) || secret.StartsWith("CHANGE_ME", StringComparison.OrdinalIgnoreCase))
                 problems.Add($"Webhooks:{provider}:Secret must be set to a real value (placeholder detected).");
         }
+
+        // PayPal webhooks are verified via PayPal's certificate-based scheme (not a shared
+        // secret), so a configured webhook id is required for the webhook to authenticate.
+        if (string.IsNullOrWhiteSpace(config["PayPal:WebhookId"]))
+            problems.Add("PayPal:WebhookId must be set (from the PayPal dashboard) to verify webhook signatures.");
 
         var connection = config.GetConnectionString("DefaultConnection");
         if (string.IsNullOrWhiteSpace(connection))
