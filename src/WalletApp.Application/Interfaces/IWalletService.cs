@@ -12,6 +12,6 @@ namespace WalletApp.Application.Interfaces
         Task<WalletBalanceResponse> GetBalancesAsync(Guid userId);
         Task<SendCryptoResponse> SendCryptoAsync(Guid userId, SendCryptoRequest request);
         Task<SwapResponse> SwapCryptoAsync(Guid userId, SwapRequest request);
-        Task<IEnumerable<TransactionDto>> GetTransactionHistoryAsync(Guid userId);
+        Task<PagedResult<TransactionDto>> GetTransactionHistoryAsync(Guid userId, int page, int pageSize);
     }
 }

@@ -46,21 +46,30 @@ public class RemittanceService : IRemittanceService
             result.ExchangeRate, result.RedirectUrl, result.ErrorMessage);
     }
 
-    public async Task<IReadOnlyList<RemittanceHistoryItem>> GetHistoryAsync(Guid userId)
+    public async Task<PagedResult<RemittanceHistoryItem>> GetHistoryAsync(Guid userId, int page, int pageSize)
     {
-        var txs = await _transactionRepository.FindAsync(
-            t => t.FromWallet != null && t.FromWallet.UserId == userId
-                 && t.MonCashReference != null);
+        (page, pageSize) = PagedResult<RemittanceHistoryItem>.Normalize(page, pageSize);
 
-        return txs.Select(t => new RemittanceHistoryItem(
-            t.MonCashReference ?? string.Empty,
-            t.MonCashStatus ?? "PENDING",
-            t.Amount - (t.Fee ?? 0),
-            t.HtgAmount ?? 0,
-            t.ToAddress,
-            t.CreatedAt,
-            t.ConfirmedAt
-        )).ToList();
+        var txs = (await _transactionRepository.FindAsync(
+            t => t.FromWallet != null && t.FromWallet.UserId == userId
+                 && t.MonCashReference != null)).ToList();
+
+        var total = txs.Count;
+        var items = txs
+            .OrderByDescending(t => t.CreatedAt)
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize)
+            .Select(t => new RemittanceHistoryItem(
+                t.MonCashReference ?? string.Empty,
+                t.MonCashStatus ?? "PENDING",
+                t.Amount - (t.Fee ?? 0),
+                t.HtgAmount ?? 0,
+                t.ToAddress,
+                t.CreatedAt,
+                t.ConfirmedAt))
+            .ToList();
+
+        return new PagedResult<RemittanceHistoryItem>(items, page, pageSize, total);
     }
 
     public async Task<SendRemittanceResponse> SendRemittanceToHaitiAsync(Guid userId, SendRemittanceRequest request)

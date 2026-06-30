@@ -69,10 +69,12 @@ public static class DependencyInjection
             redisConfig.AbortOnConnectFail = false; // don't crash startup if Redis is briefly down
             services.AddSingleton<IConnectionMultiplexer>(ConnectionMultiplexer.Connect(redisConfig));
             services.AddScoped<IRetRegistry, RedisRetRegistry>();
+            services.AddSingleton<ITokenBlacklist, RedisTokenBlacklist>();
         }
         else
         {
             services.AddSingleton<IRetRegistry, InMemoryRetRegistry>();
+            services.AddSingleton<ITokenBlacklist, InMemoryTokenBlacklist>();
         }
 
         // Transactional Outbox dispatcher

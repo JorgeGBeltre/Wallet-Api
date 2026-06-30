@@ -2,6 +2,7 @@ using System;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using System.Security.Claims;
 using WalletApp.API.Extensions;
 using WalletApp.Application.DTOs;
@@ -34,6 +35,7 @@ namespace WalletApp.API.Controllers
         /// </summary>
         [Authorize]
         [HttpPost("create-order")]
+        [EnableRateLimiting("auth")]
         public async Task<IActionResult> CreateOrder([FromBody] PayPalCreateOrderRequest request)
         {
             try
@@ -57,6 +59,7 @@ namespace WalletApp.API.Controllers
         /// </summary>
         [Authorize]
         [HttpPost("capture-order")]
+        [EnableRateLimiting("auth")]
         public async Task<IActionResult> CaptureOrder([FromBody] PayPalCaptureRequest request)
         {
             try

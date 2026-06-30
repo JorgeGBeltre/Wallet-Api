@@ -1,7 +1,10 @@
+using System;
+using System.Security.Claims;
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
+using WalletApp.Application.Interfaces;
 using WalletApp.Application.Auth.Commands.Activate;
 using WalletApp.Application.Auth.Commands.ForgotPassword;
 using WalletApp.Application.Auth.Commands.Login;
@@ -18,8 +21,13 @@ namespace WalletApp.API.Controllers;
 public sealed class AuthController : ControllerBase
 {
     private readonly ISender _sender;
+    private readonly ITokenBlacklist _tokenBlacklist;
 
-    public AuthController(ISender sender) => _sender = sender;
+    public AuthController(ISender sender, ITokenBlacklist tokenBlacklist)
+    {
+        _sender = sender;
+        _tokenBlacklist = tokenBlacklist;
+    }
 
     [HttpPost("register")]
     public async Task<IActionResult> Register([FromBody] RegisterUserCommand command, CancellationToken ct)
@@ -69,6 +77,17 @@ public sealed class AuthController : ControllerBase
     public async Task<IActionResult> Logout([FromBody] LogoutCommand command, CancellationToken ct)
     {
         var result = await _sender.Send(command, ct);
+
+        // Revoke the access token presented on this request for the rest of its lifetime, so it
+        // cannot be reused after logout. jti/exp come from the validated token, not the body.
+        var jti = User.FindFirstValue("jti");
+        if (!string.IsNullOrEmpty(jti) && long.TryParse(User.FindFirstValue("exp"), out var expUnix))
+        {
+            var ttl = DateTimeOffset.FromUnixTimeSeconds(expUnix) - DateTimeOffset.UtcNow;
+            if (ttl > TimeSpan.Zero)
+                await _tokenBlacklist.BlacklistAsync(jti, ttl, ct);
+        }
+
         return result.IsSuccess ? Ok(new { Message = "Logged out successfully." }) : BadRequest(result.Error);
     }
 }
