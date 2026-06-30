@@ -25,9 +25,13 @@ WORKDIR /app
 
 # Create non-root user for security
 RUN groupadd -r walletapp && useradd -r -g walletapp walletapp
-USER walletapp
 
+# Copy published output (owned by root) then carve out a writable directory
+# for the dev JWT signing key. /app itself stays root-owned/read-only.
 COPY --from=build /app/publish .
+RUN mkdir -p /app/keys && chown -R walletapp:walletapp /app/keys
+
+USER walletapp
 
 EXPOSE 8080
 EXPOSE 8081
