@@ -57,5 +57,6 @@ namespace WalletApp.Application.DTOs
         string? TxHash,
         string Status,
         DateTime CreatedAt,
-        DateTime? ConfirmedAt);
+        DateTime? ConfirmedAt,
+        bool IsIncoming);
 }
