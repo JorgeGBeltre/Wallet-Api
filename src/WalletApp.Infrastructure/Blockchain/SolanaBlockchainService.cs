@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Options;
@@ -12,11 +13,13 @@ namespace WalletApp.Infrastructure.Blockchain
     public class SolanaBlockchainService : ISolanaBlockchainService
     {
         private readonly IRpcClient _rpcClient;
+        private readonly string? _rpcUrl;
 
         public SolanaBlockchainService(IOptions<BlockchainOptions> options)
         {
             if (options == null) throw new ArgumentNullException(nameof(options));
             var solanaOpts = options.Value.Solana;
+            _rpcUrl = solanaOpts.RpcUrl;
 
             if (!string.IsNullOrWhiteSpace(solanaOpts.RpcUrl))
             {
@@ -121,6 +124,46 @@ namespace WalletApp.Infrastructure.Blockchain
             }
 
             return (0, false, false);
+        }
+
+        public async Task<decimal> GetTokenBalanceAsync(string ownerAddress, string mint)
+        {
+            if (string.IsNullOrWhiteSpace(ownerAddress) || string.IsNullOrWhiteSpace(mint))
+            {
+                return 0m;
+            }
+
+            if (string.IsNullOrWhiteSpace(_rpcUrl))
+            {
+                return 0m;
+            }
+
+            try
+            {
+                var result = await _rpcClient.GetTokenAccountsByOwnerAsync(ownerAddress, mint, null);
+                if (result.WasSuccessful && result.Result?.Value != null)
+                {
+                    var amounts = result.Result.Value
+                        .Select(a => a.Account?.Data?.Parsed?.Info?.TokenAmount?.AmountDecimal ?? 0m);
+                    return SumUiAmounts(amounts);
+                }
+            }
+            catch
+            {
+                // In case of transient RPC connection failures or parsing errors, degrade to zero.
+            }
+
+            return 0m;
+        }
+
+        /// <summary>
+        /// Sums a set of already-scaled SPL token UI amounts (i.e. amounts divided by the mint's decimals,
+        /// as returned by the RPC node). Pure and independently testable without a live RPC connection.
+        /// </summary>
+        public static decimal SumUiAmounts(IEnumerable<decimal> amounts)
+        {
+            if (amounts == null) return 0m;
+            return amounts.Sum();
         }
     }
 }
