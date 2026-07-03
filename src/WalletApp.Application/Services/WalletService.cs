@@ -275,38 +275,12 @@ namespace WalletApp.Application.Services
             }
         }
 
-        public async Task<SwapResponse> SwapCryptoAsync(Guid userId, SwapRequest request)
+        public Task<SwapResponse> SwapCryptoAsync(Guid userId, SwapRequest request)
         {
-            var wallets = await _walletRepository.GetByUserIdAsync(userId);
-            var evmWallet = wallets.FirstOrDefault(w => w.BlockchainNetwork == "ETH_SEPOLIA");
-            if (evmWallet == null)
-            {
-                return new SwapResponse(false, null, "EVM Wallet required for swapping.");
-            }
-
-            string txHash = "0x" + Guid.NewGuid().ToString("N") + Guid.NewGuid().ToString("N");
-
-            var dbTx = new Transaction
-            {
-                FromWalletId = evmWallet.Id,
-                ToAddress = evmWallet.PublicAddress,
-                Amount = request.Amount,
-                Fee = 0.0025m,
-                BlockchainTxHash = txHash,
-                Status = Domain.Enums.TransactionStatus.Confirmed,
-                BlockchainNetwork = "ETH_SEPOLIA",
-                Confirmations = 3,
-                RequiredConfirmations = 3,
-                ConfirmedAt = DateTime.UtcNow,
-                Metadata = $"{{\"type\":\"swap\",\"from\":\"{request.FromSymbol}\",\"to\":\"{request.ToSymbol}\"}}"
-            };
-
-            dbTx.RaiseDomainEvent(TransactionCompletedDomainEvent.Create(dbTx.Id, userId, dbTx.Amount, dbTx.BlockchainNetwork, dbTx.BlockchainTxHash));
-
-            await _transactionRepository.AddAsync(dbTx);
-            await _transactionRepository.SaveChangesAsync();
-
-            return new SwapResponse(true, txHash, null);
+            // No real DEX integration exists yet. Previously this fabricated a random txHash and
+            // persisted a "Confirmed" Transaction for a swap that never touched a blockchain — fake
+            // financial data. Fail gracefully instead of lying to the client.
+            return Task.FromResult(new SwapResponse(false, null, "Crypto swap is not available yet."));
         }
 
         public async Task<PagedResult<TransactionDto>> GetTransactionHistoryAsync(Guid userId, int page, int pageSize)
