@@ -27,12 +27,49 @@ namespace WalletApp.UnitTests.Blockchain
         [Fact]
         public async System.Threading.Tasks.Task GetTokenBalanceAsync_ReturnsZero_WhenContractEmpty()
         {
-            // Arrange
-            var options = Options.Create(new BlockchainOptions());
+            // Arrange: RpcUrl IS configured, so this proves the empty-tokenContract guard
+            // short-circuits before any RPC call is attempted (no network access occurs).
+            var options = Options.Create(new BlockchainOptions
+            {
+                Ethereum = new ChainOptions { Network = "Sepolia", RpcUrl = "http://localhost:1" }
+            });
             var service = new EthereumBlockchainService(options);
 
             // Act
             var result = await service.GetTokenBalanceAsync("0xowner", "", 6);
+
+            // Assert
+            result.Should().Be(0m);
+        }
+
+        [Fact]
+        public async System.Threading.Tasks.Task GetTokenBalanceAsync_ReturnsZero_WhenRpcUnconfigured()
+        {
+            // Arrange: owner and contract are both valid dummy values, but RpcUrl is
+            // null/empty, so this proves the unconfigured-RpcUrl guard returns zero.
+            var options = Options.Create(new BlockchainOptions());
+            var service = new EthereumBlockchainService(options);
+
+            // Act
+            var result = await service.GetTokenBalanceAsync("0xowner", "0xcontract", 6);
+
+            // Assert
+            result.Should().Be(0m);
+        }
+
+        [Fact]
+        public async System.Threading.Tasks.Task GetTokenBalanceAsync_ReturnsZero_WhenOwnerEmpty()
+        {
+            // Arrange: RpcUrl IS configured and tokenContract is a valid dummy value,
+            // so this proves the empty-ownerAddress guard short-circuits before any RPC call.
+            var options = Options.Create(new BlockchainOptions
+            {
+                Ethereum = new ChainOptions { Network = "Sepolia", RpcUrl = "http://localhost:1" }
+            });
+            var service = new EthereumBlockchainService(options);
+
+            // Act
+            var result = await service.GetTokenBalanceAsync("", "0xcontract", 6);
 
             // Assert
             result.Should().Be(0m);
