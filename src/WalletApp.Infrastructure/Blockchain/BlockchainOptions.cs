@@ -31,6 +31,15 @@ public sealed class ChainOptions
     /// <summary>RPC/HTTP endpoint. Required for Mainnet.</summary>
     public string? RpcUrl { get; set; }
 
+    /// <summary>ERC-20 USDC contract address (Ethereum).</summary>
+    public string? UsdcContract { get; set; }
+
+    /// <summary>SPL USDC token mint (Solana).</summary>
+    public string? UsdcMint { get; set; }
+
+    /// <summary>USDC decimal places. USDC uses 6 decimals on both Ethereum and Solana.</summary>
+    public int UsdcDecimals { get; set; } = 6;
+
     public bool IsMainnet =>
         Network.Equals("Mainnet", System.StringComparison.OrdinalIgnoreCase) ||
         Network.Equals("MainNet", System.StringComparison.OrdinalIgnoreCase);
