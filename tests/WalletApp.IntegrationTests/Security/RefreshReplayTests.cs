@@ -35,7 +35,7 @@ public sealed class RefreshReplayTests : IClassFixture<CustomWebApplicationFacto
         var firstResponse = await _client.PostAsJsonAsync("/api/v1/auth/refresh", refreshRequest);
         firstResponse.StatusCode.Should().Be(HttpStatusCode.OK);
 
-        var firstAuth = await firstResponse.Content.ReadFromJsonAsync<AuthResponse>();
+        var firstAuth = await firstResponse.Content.ReadEnvelopeDataAsync<AuthResponse>();
         firstAuth.Should().NotBeNull();
         firstAuth!.Success.Should().BeTrue();
         firstAuth.RefreshToken.Should().NotBeNullOrEmpty();
@@ -57,7 +57,7 @@ public sealed class RefreshReplayTests : IClassFixture<CustomWebApplicationFacto
         var firstRefreshRequest = new { AccessToken = auth.AccessToken, RefreshToken = auth.RefreshToken };
         var firstResponse = await _client.PostAsJsonAsync("/api/v1/auth/refresh", firstRefreshRequest);
         firstResponse.StatusCode.Should().Be(HttpStatusCode.OK);
-        var firstAuth = await firstResponse.Content.ReadFromJsonAsync<AuthResponse>();
+        var firstAuth = await firstResponse.Content.ReadEnvelopeDataAsync<AuthResponse>();
 
         // The newly rotated refresh token should work exactly once.
         var secondRefreshRequest = new { AccessToken = firstAuth!.AccessToken, RefreshToken = firstAuth.RefreshToken };

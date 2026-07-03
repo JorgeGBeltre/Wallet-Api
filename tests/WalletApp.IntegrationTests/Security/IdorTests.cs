@@ -30,12 +30,12 @@ public sealed class IdorTests : IClassFixture<CustomWebApplicationFactory>
         var walletsAResponse = await _client.SendAsync(
             new HttpRequestMessage(HttpMethod.Get, "/api/v1/wallet").WithBearer(userA.AccessToken!));
         walletsAResponse.StatusCode.Should().Be(HttpStatusCode.OK);
-        var walletsA = await walletsAResponse.Content.ReadFromJsonAsync<List<WalletDto>>();
+        var walletsA = await walletsAResponse.Content.ReadEnvelopeDataAsync<List<WalletDto>>();
 
         var walletsBResponse = await _client.SendAsync(
             new HttpRequestMessage(HttpMethod.Get, "/api/v1/wallet").WithBearer(userB.AccessToken!));
         walletsBResponse.StatusCode.Should().Be(HttpStatusCode.OK);
-        var walletsB = await walletsBResponse.Content.ReadFromJsonAsync<List<WalletDto>>();
+        var walletsB = await walletsBResponse.Content.ReadEnvelopeDataAsync<List<WalletDto>>();
 
         walletsA.Should().NotBeNull();
         walletsB.Should().NotBeNull();
@@ -91,7 +91,7 @@ public sealed class IdorTests : IClassFixture<CustomWebApplicationFactory>
         var addResponse = await _client.SendAsync(addRequestMessage);
         addResponse.StatusCode.Should().Be(HttpStatusCode.Created);
 
-        var bCard = await addResponse.Content.ReadFromJsonAsync<CardDto>();
+        var bCard = await addResponse.Content.ReadEnvelopeDataAsync<CardDto>();
         bCard.Should().NotBeNull();
 
         // User A attempts to delete User B's card by id.
@@ -106,7 +106,7 @@ public sealed class IdorTests : IClassFixture<CustomWebApplicationFactory>
         var getCardsResponse = await _client.SendAsync(getCardsMessage);
         getCardsResponse.StatusCode.Should().Be(HttpStatusCode.OK);
 
-        var bCards = await getCardsResponse.Content.ReadFromJsonAsync<List<CardDto>>();
+        var bCards = await getCardsResponse.Content.ReadEnvelopeDataAsync<List<CardDto>>();
         bCards.Should().NotBeNull();
         bCards!.Select(c => c.Id).Should().Contain(bCard.Id);
     }
@@ -133,13 +133,13 @@ public sealed class IdorTests : IClassFixture<CustomWebApplicationFactory>
         addRequestMessage.Content = JsonContent.Create(addCardRequest);
         var addResponse = await _client.SendAsync(addRequestMessage);
         addResponse.StatusCode.Should().Be(HttpStatusCode.Created);
-        var bCard = await addResponse.Content.ReadFromJsonAsync<CardDto>();
+        var bCard = await addResponse.Content.ReadEnvelopeDataAsync<CardDto>();
 
         var getCardsMessageA = new HttpRequestMessage(HttpMethod.Get, "/api/v1/cards").WithBearer(userA.AccessToken!);
         var getCardsResponseA = await _client.SendAsync(getCardsMessageA);
         getCardsResponseA.StatusCode.Should().Be(HttpStatusCode.OK);
 
-        var aCards = await getCardsResponseA.Content.ReadFromJsonAsync<List<CardDto>>();
+        var aCards = await getCardsResponseA.Content.ReadEnvelopeDataAsync<List<CardDto>>();
         aCards.Should().NotBeNull();
         aCards!.Select(c => c.Id).Should().NotContain(bCard!.Id);
     }

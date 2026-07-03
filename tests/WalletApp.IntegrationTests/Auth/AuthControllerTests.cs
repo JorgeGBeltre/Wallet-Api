@@ -114,7 +114,7 @@ public sealed class AuthControllerTests : IClassFixture<CustomWebApplicationFact
         var loginResponse = await _client.PostAsJsonAsync("/api/v1/auth/login", loginRequest);
         loginResponse.StatusCode.Should().Be(HttpStatusCode.OK);
 
-        var authResponse = await loginResponse.Content.ReadFromJsonAsync<AuthResponse>();
+        var authResponse = await loginResponse.Content.ReadEnvelopeDataAsync<AuthResponse>();
         authResponse.Should().NotBeNull();
         authResponse!.Success.Should().BeTrue();
         authResponse.AccessToken.Should().NotBeNullOrEmpty();
