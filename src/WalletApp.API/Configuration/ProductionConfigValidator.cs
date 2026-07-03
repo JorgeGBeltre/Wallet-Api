@@ -60,6 +60,21 @@ public static class ProductionConfigValidator
         if (!string.IsNullOrWhiteSpace(ethRpc) && ethRpc.Contains("your-api-key", StringComparison.OrdinalIgnoreCase))
             problems.Add("Blockchain:Ethereum:RpcUrl still contains the placeholder API key.");
 
+        // The app defaults every chain to testnet (SOL Devnet / ETH Sepolia / BTC Testnet).
+        // Mainnet is opt-in via config; if a chain is switched to Mainnet its RPC endpoint
+        // must be a real, non-placeholder value or the app would silently talk to nothing
+        // (or a dev placeholder) while handling real funds.
+        foreach (var chain in new[] { "Solana", "Ethereum", "Bitcoin" })
+        {
+            var network = config[$"Blockchain:{chain}:Network"];
+            if (string.IsNullOrWhiteSpace(network) || !network.Equals("Mainnet", StringComparison.OrdinalIgnoreCase))
+                continue;
+
+            var rpcUrl = config[$"Blockchain:{chain}:RpcUrl"];
+            if (string.IsNullOrWhiteSpace(rpcUrl) || rpcUrl.Contains("your-api-key", StringComparison.OrdinalIgnoreCase))
+                problems.Add($"Blockchain:{chain}:RpcUrl must be a real endpoint when {chain} runs on Mainnet.");
+        }
+
         if (problems.Count > 0)
         {
             throw new InvalidOperationException(
