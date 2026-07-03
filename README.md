@@ -329,6 +329,18 @@ To protect against distributed commit failures, aggregate roots queue events loc
 
 ## Getting Started
 
+### Quick start (one command)
+
+```bash
+git clone <repo-url> && cd WalletApp_API
+./setup.sh --team        # Windows: pwsh ./setup.ps1 -Team
+```
+
+This checks for Docker, bootstraps `.env` from `.env.example` if missing, runs
+`docker compose up -d --build`, and waits for the API to report healthy — then
+prints the URLs. Open **Scalar** at `http://localhost:8080/scalar` to explore
+the API. Safe to re-run.
+
 ### Prerequisites
 
 - [.NET 10 SDK](https://dotnet.microsoft.com/download)
