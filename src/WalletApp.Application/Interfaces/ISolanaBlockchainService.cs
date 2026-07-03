@@ -8,6 +8,12 @@ namespace WalletApp.Application.Interfaces
         Task<string> SendTransactionAsync(byte[] senderPrivateKey, string destinationAddress, decimal amountSol);
         Task<(int Confirmations, bool IsConfirmed, bool IsFailed)> GetTransactionConfirmationsAsync(string txHash);
 
+        /// <summary>
+        /// Gets the SPL token balance (UI amount, already scaled by the mint's decimals) for the given
+        /// owner address and mint. Returns 0 if the owner holds no accounts for the mint or on any error.
+        /// </summary>
+        Task<decimal> GetTokenBalanceAsync(string ownerAddress, string mint);
+
         /// <summary>Probes the configured Solana RPC node for readiness/health checks.</summary>
         Task<bool> IsHealthyAsync();
     }
