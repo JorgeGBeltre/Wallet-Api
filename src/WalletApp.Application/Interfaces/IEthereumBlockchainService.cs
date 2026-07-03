@@ -15,5 +15,11 @@ namespace WalletApp.Application.Interfaces
         /// Returns 0 if USDC is not configured for this chain or on any error.
         /// </summary>
         Task<decimal> GetUsdcBalanceAsync(string ownerAddress);
+
+        /// <summary>
+        /// Estimates the network fee (in ETH) for a standard transfer based on the current gas
+        /// price. Degrades to a safe constant fallback if the RPC is unconfigured or unreachable.
+        /// </summary>
+        Task<decimal> EstimateFeeAsync();
     }
 }

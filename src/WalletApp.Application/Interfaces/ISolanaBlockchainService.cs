@@ -23,5 +23,11 @@ namespace WalletApp.Application.Interfaces
 
         /// <summary>Probes the configured Solana RPC node for readiness/health checks.</summary>
         Task<bool> IsHealthyAsync();
+
+        /// <summary>
+        /// Estimates the network fee (in SOL) for a standard single-signature transfer.
+        /// Degrades to a safe constant fallback on any error.
+        /// </summary>
+        Task<decimal> EstimateFeeAsync();
     }
 }
