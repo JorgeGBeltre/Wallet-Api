@@ -36,7 +36,7 @@ public sealed class AuthControllerTests : IClassFixture<CustomWebApplicationFact
             Phone = "+18095551234"
         };
 
-        var response = await _client.PostAsJsonAsync("/api/auth/register", request);
+        var response = await _client.PostAsJsonAsync("/api/v1/auth/register", request);
 
         response.StatusCode.Should().Be(HttpStatusCode.OK);
     }
@@ -52,7 +52,7 @@ public sealed class AuthControllerTests : IClassFixture<CustomWebApplicationFact
             Phone = "+18095551234"
         };
 
-        var response = await _client.PostAsJsonAsync("/api/auth/register", request);
+        var response = await _client.PostAsJsonAsync("/api/v1/auth/register", request);
 
         response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
     }
@@ -66,7 +66,7 @@ public sealed class AuthControllerTests : IClassFixture<CustomWebApplicationFact
             Password = "WrongPassword1!"
         };
 
-        var response = await _client.PostAsJsonAsync("/api/auth/login", request);
+        var response = await _client.PostAsJsonAsync("/api/v1/auth/login", request);
 
         response.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
     }
@@ -74,7 +74,7 @@ public sealed class AuthControllerTests : IClassFixture<CustomWebApplicationFact
     [Fact]
     public async Task GetWallets_WithoutToken_Returns401()
     {
-        var response = await _client.GetAsync("/api/wallet");
+        var response = await _client.GetAsync("/api/v1/wallet");
         response.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
     }
 
@@ -92,7 +92,7 @@ public sealed class AuthControllerTests : IClassFixture<CustomWebApplicationFact
             Phone = "+18095551234"
         };
 
-        var regResponse = await _client.PostAsJsonAsync("/api/auth/register", registerRequest);
+        var regResponse = await _client.PostAsJsonAsync("/api/v1/auth/register", registerRequest);
         regResponse.StatusCode.Should().Be(HttpStatusCode.OK);
 
         // 2. Manually activate the user in the database
@@ -111,7 +111,7 @@ public sealed class AuthControllerTests : IClassFixture<CustomWebApplicationFact
             Email = email,
             Password = password
         };
-        var loginResponse = await _client.PostAsJsonAsync("/api/auth/login", loginRequest);
+        var loginResponse = await _client.PostAsJsonAsync("/api/v1/auth/login", loginRequest);
         loginResponse.StatusCode.Should().Be(HttpStatusCode.OK);
 
         var authResponse = await loginResponse.Content.ReadFromJsonAsync<AuthResponse>();
@@ -120,7 +120,7 @@ public sealed class AuthControllerTests : IClassFixture<CustomWebApplicationFact
         authResponse.AccessToken.Should().NotBeNullOrEmpty();
 
         // 4. Access protected endpoint (GetWallets) using the Bearer token
-        var requestMessage = new HttpRequestMessage(HttpMethod.Get, "/api/wallet");
+        var requestMessage = new HttpRequestMessage(HttpMethod.Get, "/api/v1/wallet");
         requestMessage.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", authResponse.AccessToken);
 
         var walletResponse = await _client.SendAsync(requestMessage);
