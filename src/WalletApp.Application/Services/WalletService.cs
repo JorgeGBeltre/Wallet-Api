@@ -163,8 +163,8 @@ namespace WalletApp.Application.Services
                     decimal ethUsd = ethBalance * ethPrice;
                     assets.Add(new AssetBalance("ETH", "Ethereum (Sepolia)", ethBalance, ethUsd, wallet.PublicAddress));
                     
-                    // Add USDC ERC-20 token under the EVM wallet (placeholder for ERC-20 token support)
-                    decimal usdcBalance = wallet.PublicAddress == "0x742d35Cc6634C0532925a3b8D4C9B3bCe4d8B7e" ? 500.00m : 50.00m;
+                    // Real USDC ERC-20 balance for the EVM wallet.
+                    decimal usdcBalance = await _ethereumService.GetUsdcBalanceAsync(wallet.PublicAddress);
                     decimal usdcUsd = usdcBalance * usdcPrice;
                     assets.Add(new AssetBalance("USDC", "USD Coin (Sepolia)", usdcBalance, usdcUsd, wallet.PublicAddress));
 
@@ -194,6 +194,11 @@ namespace WalletApp.Application.Services
                     assets.Add(new AssetBalance("SOL", "Solana (Devnet)", solBalance, solUsd, wallet.PublicAddress));
 
                     totalUsd += solUsd;
+
+                    // Real USDC SPL token balance for the Solana wallet.
+                    decimal solUsdc = await _solanaService.GetUsdcBalanceAsync(wallet.PublicAddress);
+                    assets.Add(new AssetBalance("USDC", "USD Coin (Solana)", solUsdc, solUsdc * usdcPrice, wallet.PublicAddress));
+                    totalUsd += solUsdc * usdcPrice;
                 }
             }
 

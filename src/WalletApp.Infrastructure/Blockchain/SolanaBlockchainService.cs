@@ -14,12 +14,14 @@ namespace WalletApp.Infrastructure.Blockchain
     {
         private readonly IRpcClient _rpcClient;
         private readonly string? _rpcUrl;
+        private readonly string? _usdcMint;
 
         public SolanaBlockchainService(IOptions<BlockchainOptions> options)
         {
             if (options == null) throw new ArgumentNullException(nameof(options));
             var solanaOpts = options.Value.Solana;
             _rpcUrl = solanaOpts.RpcUrl;
+            _usdcMint = solanaOpts.UsdcMint;
 
             if (!string.IsNullOrWhiteSpace(solanaOpts.RpcUrl))
             {
@@ -154,6 +156,17 @@ namespace WalletApp.Infrastructure.Blockchain
             }
 
             return 0m;
+        }
+
+        public async Task<decimal> GetUsdcBalanceAsync(string ownerAddress)
+        {
+            var mint = _usdcMint;
+            if (string.IsNullOrWhiteSpace(mint))
+            {
+                return 0m;
+            }
+
+            return await GetTokenBalanceAsync(ownerAddress, mint);
         }
 
         /// <summary>
