@@ -1,4 +1,5 @@
 using System;
+using System.Numerics;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Options;
 using Nethereum.Web3;
@@ -100,6 +101,44 @@ namespace WalletApp.Infrastructure.Blockchain
             }
 
             return (0, false, false);
+        }
+
+        public async Task<decimal> GetTokenBalanceAsync(string ownerAddress, string tokenContract, int decimals)
+        {
+            if (string.IsNullOrWhiteSpace(ownerAddress) || string.IsNullOrWhiteSpace(tokenContract))
+            {
+                return 0m;
+            }
+
+            var rpcUrl = _options.Ethereum.RpcUrl;
+            if (string.IsNullOrWhiteSpace(rpcUrl))
+            {
+                return 0m;
+            }
+
+            try
+            {
+                var web3 = new Web3(rpcUrl);
+                var erc20Service = web3.Eth.ERC20.GetContractService(tokenContract);
+                BigInteger rawBalance = await erc20Service.BalanceOfQueryAsync(ownerAddress);
+                return ScaleFromBaseUnits(rawBalance, decimals);
+            }
+            catch
+            {
+                // In case of transient RPC connection failures or contract errors, degrade to zero.
+            }
+
+            return 0m;
+        }
+
+        /// <summary>
+        /// Scales a raw ERC-20 base-unit balance (as returned on-chain) into a decimal
+        /// human-readable amount, e.g. 12_340_000 with 6 decimals => 12.34.
+        /// Pure and independently testable without a live RPC connection.
+        /// </summary>
+        public static decimal ScaleFromBaseUnits(BigInteger raw, int decimals)
+        {
+            return (decimal)raw / (decimal)BigInteger.Pow(10, decimals);
         }
     }
 }
