@@ -14,6 +14,13 @@ namespace WalletApp.Application.Interfaces
         /// </summary>
         Task<decimal> GetTokenBalanceAsync(string ownerAddress, string mint);
 
+        /// <summary>
+        /// Gets the USDC SPL token balance for the given owner address, resolving the configured
+        /// USDC mint internally so callers don't need Infrastructure config types. Returns 0 if
+        /// USDC is not configured for this chain or on any error.
+        /// </summary>
+        Task<decimal> GetUsdcBalanceAsync(string ownerAddress);
+
         /// <summary>Probes the configured Solana RPC node for readiness/health checks.</summary>
         Task<bool> IsHealthyAsync();
     }

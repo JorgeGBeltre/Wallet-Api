@@ -131,6 +131,17 @@ namespace WalletApp.Infrastructure.Blockchain
             return 0m;
         }
 
+        public async Task<decimal> GetUsdcBalanceAsync(string ownerAddress)
+        {
+            var contract = _options.Ethereum.UsdcContract;
+            if (string.IsNullOrWhiteSpace(contract))
+            {
+                return 0m;
+            }
+
+            return await GetTokenBalanceAsync(ownerAddress, contract, _options.Ethereum.UsdcDecimals);
+        }
+
         /// <summary>
         /// Scales a raw ERC-20 base-unit balance (as returned on-chain) into a decimal
         /// human-readable amount, e.g. 12_340_000 with 6 decimals => 12.34.
