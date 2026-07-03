@@ -232,18 +232,18 @@ namespace WalletApp.Application.Services
                 if (request.BlockchainNetwork == "ETH_SEPOLIA")
                 {
                     txHash = await _ethereumService.SendTransactionAsync(privateKeyBytes, request.ToAddress, request.Amount);
-                    fee = 0.00012m;
+                    fee = await _ethereumService.EstimateFeeAsync();
                 }
                 else if (request.BlockchainNetwork == "BTC_TESTNET")
                 {
                     txHash = await _bitcoinService.SendTransactionAsync(privateKeyBytes, request.ToAddress, request.Amount);
-                    fee = 0.00005m;
+                    fee = await _bitcoinService.EstimateFeeAsync();
                 }
                 else if (request.BlockchainNetwork == "SOL_DEVNET")
                 {
                     // Real transaction broadcast to Solana
                     txHash = await _solanaService.SendTransactionAsync(privateKeyBytes, request.ToAddress, request.Amount);
-                    fee = 0.000005m; // Approx 5000 lamports
+                    fee = await _solanaService.EstimateFeeAsync();
                 }
 
                 // 4. Save transaction in DB

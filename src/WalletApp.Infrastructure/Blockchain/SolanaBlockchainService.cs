@@ -178,5 +178,32 @@ namespace WalletApp.Infrastructure.Blockchain
             if (amounts == null) return 0m;
             return amounts.Sum();
         }
+
+        /// <summary>
+        /// Converts a lamport amount into SOL. Pure and independently testable.
+        /// </summary>
+        public static decimal LamportsToSol(long lamports)
+        {
+            return (decimal)lamports / 1_000_000_000m;
+        }
+
+        /// <summary>
+        /// Estimates the network fee (in SOL) for a standard single-signature transfer. The base
+        /// network fee is a fixed 5000 lamports per signature, which is accurate for a standard
+        /// transfer, so no RPC call is required. Degrades to the same constant previously
+        /// hardcoded in WalletService on any error.
+        /// </summary>
+        public Task<decimal> EstimateFeeAsync()
+        {
+            const long baseFeeLamports = 5000;
+            try
+            {
+                return Task.FromResult(LamportsToSol(baseFeeLamports));
+            }
+            catch
+            {
+                return Task.FromResult(0.000005m);
+            }
+        }
     }
 }

@@ -220,6 +220,56 @@ namespace WalletApp.Infrastructure.Blockchain
             return (0, false, false);
         }
 
+        /// <summary>
+        /// Computes the BTC fee given a sat/vByte fee rate and an estimated transaction size.
+        /// Pure and independently testable without a live network connection.
+        /// </summary>
+        public static decimal ComputeBtcFee(decimal satPerVByte, int vBytes = 140)
+        {
+            return satPerVByte * vBytes / 100_000_000m;
+        }
+
+        /// <summary>
+        /// Estimates the network fee (in BTC) for a standard segwit transfer (~140 vBytes) using
+        /// the 6-block confirmation-target fee rate from the configured RPC's fee-estimates
+        /// endpoint (Blockstream-compatible). Degrades to the same constant previously hardcoded
+        /// in WalletService if the RPC is unconfigured or the response can't be parsed.
+        /// </summary>
+        public async Task<decimal> EstimateFeeAsync()
+        {
+            const decimal fallbackFee = 0.00005m;
+
+            var rpcUrl = _options.Bitcoin.RpcUrl;
+            if (string.IsNullOrWhiteSpace(rpcUrl))
+            {
+                return fallbackFee;
+            }
+
+            try
+            {
+                var url = $"{rpcUrl.TrimEnd('/')}/fee-estimates";
+                var response = await _httpClient.GetAsync(url);
+                if (!response.IsSuccessStatusCode)
+                {
+                    return fallbackFee;
+                }
+
+                var json = await response.Content.ReadAsStringAsync();
+                using var doc = JsonDocument.Parse(json);
+                if (doc.RootElement.TryGetProperty("6", out var sixBlockProp))
+                {
+                    decimal satPerVByte = sixBlockProp.GetDecimal();
+                    return ComputeBtcFee(satPerVByte);
+                }
+            }
+            catch
+            {
+                // In case of transient HTTP/parse failures, degrade to the safe fallback.
+            }
+
+            return fallbackFee;
+        }
+
         private class BlockstreamUtxo
         {
             public string txid { get; set; } = string.Empty;

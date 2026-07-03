@@ -151,5 +151,43 @@ namespace WalletApp.Infrastructure.Blockchain
         {
             return (decimal)raw / (decimal)BigInteger.Pow(10, decimals);
         }
+
+        /// <summary>
+        /// Computes the ETH fee for a transfer given a gas price (in wei) and gas limit.
+        /// Pure and independently testable without a live RPC connection.
+        /// </summary>
+        public static decimal ComputeEthFee(BigInteger gasPriceWei, int gasLimit = 21000)
+        {
+            return Web3.Convert.FromWei(gasPriceWei * gasLimit);
+        }
+
+        /// <summary>
+        /// Estimates the network fee (in ETH) for a standard transfer based on the current gas
+        /// price. Degrades to the same constant previously hardcoded in WalletService if the RPC
+        /// is unconfigured or unreachable, so behavior is never worse than before.
+        /// </summary>
+        public async Task<decimal> EstimateFeeAsync()
+        {
+            const decimal fallbackFee = 0.00012m;
+
+            var rpcUrl = _options.Ethereum.RpcUrl;
+            if (string.IsNullOrWhiteSpace(rpcUrl))
+            {
+                return fallbackFee;
+            }
+
+            try
+            {
+                var web3 = new Web3(rpcUrl);
+                var gasPrice = await web3.Eth.GasPrice.SendRequestAsync();
+                return ComputeEthFee(gasPrice.Value);
+            }
+            catch
+            {
+                // In case of transient RPC connection failures, degrade to the safe fallback.
+            }
+
+            return fallbackFee;
+        }
     }
 }
