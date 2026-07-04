@@ -25,6 +25,32 @@ namespace WalletApp.UnitTests.Blockchain
         }
 
         [Fact]
+        public async System.Threading.Tasks.Task IsHealthyAsync_ReturnsFalse_WhenRpcUnconfigured()
+        {
+            // Empty/unset RpcUrl short-circuits to false before any RPC call (no network).
+            var service = new EthereumBlockchainService(Options.Create(new BlockchainOptions()));
+
+            (await service.IsHealthyAsync()).Should().BeFalse();
+        }
+
+        [Fact]
+        public async System.Threading.Tasks.Task IsHealthyAsync_ReturnsFalse_WhenRpcIsSamplePlaceholder()
+        {
+            // The documented appsettings placeholder must be treated as "not connected" (no network).
+            var options = Options.Create(new BlockchainOptions
+            {
+                Ethereum = new ChainOptions
+                {
+                    Network = "Sepolia",
+                    RpcUrl = "https://sepolia.infura.io/v3/your-api-key"
+                }
+            });
+            var service = new EthereumBlockchainService(options);
+
+            (await service.IsHealthyAsync()).Should().BeFalse();
+        }
+
+        [Fact]
         public async System.Threading.Tasks.Task GetTokenBalanceAsync_ReturnsZero_WhenContractEmpty()
         {
             // Arrange: RpcUrl IS configured, so this proves the empty-tokenContract guard
