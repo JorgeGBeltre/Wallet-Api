@@ -3,6 +3,7 @@ using Moq;
 using WalletApp.Application.Auth.Commands.GoogleLogin;
 using WalletApp.Application.Interfaces;
 using WalletApp.Domain.Entities;
+using WalletApp.Domain.Enums;
 using WalletApp.Domain.Interfaces;
 
 namespace WalletApp.UnitTests.Auth;
@@ -15,6 +16,8 @@ public sealed class GoogleLoginCommandHandlerTests
     private readonly Mock<ITokenService> _tokenServiceMock = new();
     private readonly Mock<IWalletService> _walletServiceMock = new();
     private readonly Mock<IArgon2Service> _argon2ServiceMock = new();
+    private readonly Mock<IOtpService> _otpServiceMock = new();
+    private readonly Mock<IOtpNotificationService> _otpNotificationMock = new();
     private readonly Mock<IUnitOfWork> _unitOfWorkMock = new();
 
     private GoogleLoginCommandHandler CreateHandler() => new(
@@ -24,6 +27,8 @@ public sealed class GoogleLoginCommandHandlerTests
         _tokenServiceMock.Object,
         _walletServiceMock.Object,
         _argon2ServiceMock.Object,
+        _otpServiceMock.Object,
+        _otpNotificationMock.Object,
         _unitOfWorkMock.Object);
 
     private void SetupCommonMocks()
@@ -33,6 +38,9 @@ public sealed class GoogleLoginCommandHandlerTests
         _unitOfWorkMock.Setup(u => u.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
         _argon2ServiceMock.Setup(s => s.HashPassword(It.IsAny<string>(), It.IsAny<byte[]>())).Returns("hashed");
         _walletServiceMock.Setup(s => s.CreateHdWalletsForUserAsync(It.IsAny<User>())).ReturnsAsync(new List<Wallet>());
+        _otpServiceMock
+            .Setup(s => s.GenerateOtpAsync(It.IsAny<Guid>(), It.IsAny<OtpPurpose>(), It.IsAny<string?>()))
+            .ReturnsAsync("123456");
     }
 
     [Fact]
@@ -72,10 +80,13 @@ public sealed class GoogleLoginCommandHandlerTests
         _userRepositoryMock.Verify(r => r.AddAsync(It.IsAny<User>()), Times.Never);
         _sessionRepositoryMock.Verify(r => r.AddAsync(It.IsAny<UserSession>()), Times.Once);
         _unitOfWorkMock.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.AtLeastOnce);
+        // Existing users bypass email confirmation.
+        _otpServiceMock.Verify(s => s.GenerateOtpAsync(It.IsAny<Guid>(), It.IsAny<OtpPurpose>(), It.IsAny<string?>()), Times.Never);
+        _otpNotificationMock.Verify(s => s.SendOtpAsync(It.IsAny<string>(), It.IsAny<string?>(), It.IsAny<string>(), It.IsAny<OtpPurpose>()), Times.Never);
     }
 
     [Fact]
-    public async Task Handle_ValidToken_NoExistingUser_CreatesNewUserAndReturnsTokens()
+    public async Task Handle_ValidToken_NoExistingUser_CreatesInactiveUserSendsOtpAndReturnsNoTokens()
     {
         // Arrange
         SetupCommonMocks();
@@ -100,19 +111,25 @@ public sealed class GoogleLoginCommandHandlerTests
         // Act
         var result = await handler.Handle(command, CancellationToken.None);
 
-        // Assert
+        // Assert: first-time Google users must confirm their email before getting tokens.
         result.IsSuccess.Should().BeTrue();
-        result.Value.AccessToken.Should().NotBeNullOrEmpty();
-        result.Value.RefreshToken.Should().NotBeNullOrEmpty();
+        result.Value.AccessToken.Should().BeNullOrEmpty();
+        result.Value.RefreshToken.Should().BeNullOrEmpty();
+        result.Value.Email.Should().Be(payload.Email.ToLowerInvariant());
 
         createdUser.Should().NotBeNull();
         createdUser!.GoogleId.Should().Be(payload.Subject);
         createdUser.Email.Should().Be(payload.Email.ToLowerInvariant());
-        createdUser.IsActive.Should().BeTrue();
+        createdUser.IsActive.Should().BeFalse();
         createdUser.KycStatus.Should().Be("PENDING");
 
         _userRepositoryMock.Verify(r => r.AddAsync(It.IsAny<User>()), Times.Once);
         _walletServiceMock.Verify(s => s.CreateHdWalletsForUserAsync(It.IsAny<User>()), Times.Once);
+
+        // An activation OTP is generated and delivered; no session/tokens are issued yet.
+        _otpServiceMock.Verify(s => s.GenerateOtpAsync(It.IsAny<Guid>(), OtpPurpose.AccountActivation, It.IsAny<string?>()), Times.Once);
+        _otpNotificationMock.Verify(s => s.SendOtpAsync(It.IsAny<string>(), It.IsAny<string?>(), It.IsAny<string>(), OtpPurpose.AccountActivation), Times.Once);
+        _sessionRepositoryMock.Verify(r => r.AddAsync(It.IsAny<UserSession>()), Times.Never);
     }
 
     [Fact]
@@ -151,6 +168,7 @@ public sealed class GoogleLoginCommandHandlerTests
         existingUser.GoogleId.Should().Be(payload.Subject);
         _userRepositoryMock.Verify(r => r.AddAsync(It.IsAny<User>()), Times.Never);
         _userRepositoryMock.Verify(r => r.Update(existingUser), Times.Once);
+        _otpServiceMock.Verify(s => s.GenerateOtpAsync(It.IsAny<Guid>(), It.IsAny<OtpPurpose>(), It.IsAny<string?>()), Times.Never);
     }
 
     [Fact]

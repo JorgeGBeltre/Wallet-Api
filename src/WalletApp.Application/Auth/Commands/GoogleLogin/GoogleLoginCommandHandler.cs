@@ -2,6 +2,7 @@ using MediatR;
 using WalletApp.Application.DTOs;
 using WalletApp.Application.Interfaces;
 using WalletApp.Domain.Entities;
+using WalletApp.Domain.Enums;
 using WalletApp.Domain.Events;
 using WalletApp.Domain.Interfaces;
 using WalletApp.Shared;
@@ -16,6 +17,8 @@ internal sealed class GoogleLoginCommandHandler : IRequestHandler<GoogleLoginCom
     private readonly ITokenService _tokenService;
     private readonly IWalletService _walletService;
     private readonly IArgon2Service _argon2Service;
+    private readonly IOtpService _otpService;
+    private readonly IOtpNotificationService _otpNotificationService;
     private readonly IUnitOfWork _unitOfWork;
 
     public GoogleLoginCommandHandler(
@@ -25,6 +28,8 @@ internal sealed class GoogleLoginCommandHandler : IRequestHandler<GoogleLoginCom
         ITokenService tokenService,
         IWalletService walletService,
         IArgon2Service argon2Service,
+        IOtpService otpService,
+        IOtpNotificationService otpNotificationService,
         IUnitOfWork unitOfWork)
     {
         _googleTokenValidator = googleTokenValidator;
@@ -33,6 +38,8 @@ internal sealed class GoogleLoginCommandHandler : IRequestHandler<GoogleLoginCom
         _tokenService = tokenService;
         _walletService = walletService;
         _argon2Service = argon2Service;
+        _otpService = otpService;
+        _otpNotificationService = otpNotificationService;
         _unitOfWork = unitOfWork;
     }
 
@@ -47,6 +54,8 @@ internal sealed class GoogleLoginCommandHandler : IRequestHandler<GoogleLoginCom
 
         if (user is null)
         {
+            // Brand-new Google user (first sign-in). Create the account INACTIVE and email
+            // a one-time code so we can confirm the address is real before issuing tokens.
             var salt = new byte[16];
             System.Security.Cryptography.RandomNumberGenerator.Fill(salt);
 
@@ -57,7 +66,7 @@ internal sealed class GoogleLoginCommandHandler : IRequestHandler<GoogleLoginCom
                 GoogleId = payload.Subject,
                 PasswordHash = _argon2Service.HashPassword(Guid.NewGuid().ToString(), salt),
                 PasswordSalt = salt,
-                IsActive = true,
+                IsActive = false,
                 KycStatus = "PENDING"
             };
 
@@ -68,10 +77,23 @@ internal sealed class GoogleLoginCommandHandler : IRequestHandler<GoogleLoginCom
 
             await _walletService.CreateHdWalletsForUserAsync(user);
             await _unitOfWork.SaveChangesAsync(cancellationToken);
+
+            // Generate + deliver the OTP (persisted by the OTP service). The client confirms
+            // it via POST /api/v1/auth/activate, which activates the account and returns tokens.
+            var code = await _otpService.GenerateOtpAsync(user.Id, OtpPurpose.AccountActivation, request.IpAddress);
+            await _otpNotificationService.SendOtpAsync(
+                user.Email,
+                string.IsNullOrWhiteSpace(user.Phone) ? null : user.Phone,
+                code,
+                OtpPurpose.AccountActivation);
+
+            // Success with NO tokens: signals the client to show the email-confirmation (OTP) screen.
+            return new AuthResponse(true, null, null, user.Email, user.FullName, null, user.Id, user.KycStatus);
         }
-        else if (string.IsNullOrEmpty(user.GoogleId))
+
+        if (string.IsNullOrEmpty(user.GoogleId))
         {
-            // Existing user found by email but not yet linked to this Google account — link it.
+            // Existing (already-verified) account found by email — link Google and sign in.
             user.GoogleId = payload.Subject;
             _userRepository.Update(user);
         }
