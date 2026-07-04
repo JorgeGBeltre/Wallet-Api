@@ -253,7 +253,15 @@ try
 
     app.UseHttpsRedirection();
     app.UseCors();
-    app.UseRateLimiter();
+    // Rate limiting can be turned off via RateLimiting:Enabled=false (default: on). Integration
+    // tests disable it because they fire many auth requests from a single loopback IP, which would
+    // otherwise trip the per-IP limiter and fail unrelated assertions with 429. The "auth" policy
+    // and global limiter are still registered (AddRateLimiter above), so [EnableRateLimiting("auth")]
+    // resolves; only enforcement (this middleware) is skipped.
+    if (app.Configuration.GetValue("RateLimiting:Enabled", true))
+    {
+        app.UseRateLimiter();
+    }
     app.UseMiddleware<IdempotencyMiddleware>();
     app.UseAuthentication();
     app.UseAuthorization();

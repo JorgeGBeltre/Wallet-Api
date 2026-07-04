@@ -21,6 +21,10 @@ public class CustomWebApplicationFactory : WebApplicationFactory<Program>, IAsyn
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
+        // Disable rate limiting for tests: the suite fires many auth requests from one loopback IP
+        // and would otherwise trip the per-IP limiter, failing unrelated assertions with 429.
+        builder.UseSetting("RateLimiting:Enabled", "false");
+
         builder.ConfigureServices(services =>
         {
             // Remove the existing DbContextOptions registration

@@ -10,7 +10,8 @@ namespace WalletApp.IntegrationTests.Security;
 /// can only ever see/mutate their own resources, never another user's, even when that
 /// other user's resource id is known.
 /// </summary>
-public sealed class IdorTests : IClassFixture<CustomWebApplicationFactory>
+[Collection("Integration")]
+public sealed class IdorTests
 {
     private readonly CustomWebApplicationFactory _factory;
     private readonly HttpClient _client;
