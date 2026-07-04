@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 
 namespace WalletApp.API.HealthChecks;
@@ -16,6 +17,11 @@ public sealed class MonCashHealthCheck : IHealthCheck
     public Task<HealthCheckResult> CheckHealthAsync(
         HealthCheckContext context, CancellationToken cancellationToken = default)
     {
+        // A deliberately-disabled optional integration is not a health problem: report Healthy
+        // rather than dragging the overall status to Degraded. Defaults to enabled for back-compat.
+        if (!_config.GetValue("MonCash:Enabled", true))
+            return Task.FromResult(HealthCheckResult.Healthy("MonCash is disabled."));
+
         var clientId = _config["MonCash:ClientId"];
         var clientSecret = _config["MonCash:ClientSecret"];
 

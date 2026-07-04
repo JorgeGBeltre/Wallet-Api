@@ -61,7 +61,10 @@ services:
       - Blockchain__Ethereum__RpcUrl=${Blockchain__Ethereum__RpcUrl:-https://sepolia.infura.io/v3/your-api-key}
       # PayPal webhook id (dashboard). Unset -> paypal health check Degraded.
       - PayPal__WebhookId=${PayPal__WebhookId:-}
-      # MonCash sandbox creds. Unset -> moncash health check Degraded.
+      # MonCash: set MonCash__Enabled=false in .env if you don't use MonCash, so the
+      # moncash health check reports Healthy ("disabled") instead of Degraded. When
+      # enabled (default), supply the sandbox creds to make the check Healthy.
+      - MonCash__Enabled=${MonCash__Enabled:-true}
       - MonCash__ClientId=${MonCash__ClientId:-}
       - MonCash__ClientSecret=${MonCash__ClientSecret:-}
       # Dev JWT signing key: persisted to a writable volume so the same key
