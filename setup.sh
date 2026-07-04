@@ -14,9 +14,9 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$SCRIPT_DIR"
 
-API_HEALTH_URL="http://localhost:8080/health/ready"
-API_URL="http://localhost:8080"
-SCALAR_URL="http://localhost:8080/scalar"
+API_HEALTH_URL="http://localhost:18080/health/ready"
+API_URL="http://localhost:18080"
+SCALAR_URL="http://localhost:18080/scalar"
 POLL_INTERVAL_SECONDS=5
 POLL_TIMEOUT_SECONDS=180
 
