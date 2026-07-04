@@ -13,6 +13,8 @@ namespace WalletApp.Application.DTOs
 
     public record AssetBalance(string Symbol, string Name, decimal Balance, decimal UsdValue, string PublicAddress);
 
+    public record PriceDto(string Symbol, decimal UsdPrice);
+
     public record WalletBalanceResponse(
         decimal TotalUsdValue,
         List<AssetBalance> Assets);

@@ -9,6 +9,7 @@ using WalletApp.Application.Wallets.Commands.RequestTransactionOtp;
 using WalletApp.Application.Wallets.Commands.ResolveRet;
 using WalletApp.Application.Wallets.Commands.SendCrypto;
 using WalletApp.Application.Wallets.Queries.GetBalance;
+using WalletApp.Application.Wallets.Queries.GetPrices;
 using WalletApp.Application.Wallets.Queries.GetTransactions;
 using WalletApp.Application.Wallets.Queries.GetWallets;
 
@@ -36,6 +37,13 @@ public sealed class WalletController : ControllerBase
     public async Task<IActionResult> GetBalance(CancellationToken ct)
     {
         var result = await _sender.Send(new GetWalletBalanceQuery(CurrentUserId), ct);
+        return result.IsSuccess ? Ok(result.Value) : BadRequest(result.Error);
+    }
+
+    [HttpGet("prices")]
+    public async Task<IActionResult> GetPrices(CancellationToken ct)
+    {
+        var result = await _sender.Send(new GetPricesQuery(), ct);
         return result.IsSuccess ? Ok(result.Value) : BadRequest(result.Error);
     }
 
