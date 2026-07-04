@@ -53,6 +53,17 @@ services:
       - PayPal__ClientId=${PAYPAL_CLIENT_ID}
       - PayPal__ClientSecret=${PAYPAL_CLIENT_SECRET}
       - PayPal__IsSandbox=true
+      # ── Optional integrations (set the values in .env to enable). The :- defaults
+      #    keep current behavior when unset, so the stack still boots without them. ──
+      # Ethereum Sepolia RPC (Infura/Alchemy). Unset -> the appsettings placeholder,
+      # which degrades ETH + USDC-ETH balances to 0 (Solana Devnet + Bitcoin Testnet
+      # work keyless). Set Blockchain__Ethereum__RpcUrl in .env for real ETH balances.
+      - Blockchain__Ethereum__RpcUrl=${Blockchain__Ethereum__RpcUrl:-https://sepolia.infura.io/v3/your-api-key}
+      # PayPal webhook id (dashboard). Unset -> paypal health check Degraded.
+      - PayPal__WebhookId=${PayPal__WebhookId:-}
+      # MonCash sandbox creds. Unset -> moncash health check Degraded.
+      - MonCash__ClientId=${MonCash__ClientId:-}
+      - MonCash__ClientSecret=${MonCash__ClientSecret:-}
       # Dev JWT signing key: persisted to a writable volume so the same key
       # survives restarts. In production, inject Jwt__RsaPrivateKey instead.
       - Jwt__RsaKeyFile=/app/keys/jwt-signing-key.pem
