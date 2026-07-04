@@ -176,7 +176,12 @@ try
             tags: ["external", "payments"])
         .AddCheck<WalletApp.API.HealthChecks.MonCashHealthCheck>(
             "moncash",
-            tags: ["external", "payments"]);
+            tags: ["external", "payments"])
+        // Informational: probes the Ethereum RPC. Degraded (not Unhealthy) when unconfigured/
+        // unreachable, and NOT tagged "ready", so a keyless/degraded ETH never fails readiness.
+        .AddCheck<WalletApp.API.HealthChecks.EthereumRpcHealthCheck>(
+            "ethereum-rpc",
+            tags: ["blockchain", "external"]);
 
     // Redis is optional: only wired when a connection string is configured.
     var redisConnection = builder.Configuration.GetConnectionString("RedisConnection");

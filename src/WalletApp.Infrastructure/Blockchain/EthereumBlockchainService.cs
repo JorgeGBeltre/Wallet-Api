@@ -17,6 +17,25 @@ namespace WalletApp.Infrastructure.Blockchain
             _options = options?.Value ?? throw new ArgumentNullException(nameof(options));
         }
 
+        public async Task<bool> IsHealthyAsync()
+        {
+            var rpcUrl = _options.Ethereum.RpcUrl;
+            // Unconfigured (empty) or the documented sample placeholder -> not connected.
+            if (string.IsNullOrWhiteSpace(rpcUrl) || rpcUrl.Contains("your-api-key"))
+                return false;
+
+            try
+            {
+                var web3 = new Web3(rpcUrl);
+                var blockNumber = await web3.Eth.Blocks.GetBlockNumber.SendRequestAsync();
+                return blockNumber != null;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
         public async Task<decimal> GetBalanceAsync(string publicKey)
         {
             if (string.IsNullOrWhiteSpace(publicKey))

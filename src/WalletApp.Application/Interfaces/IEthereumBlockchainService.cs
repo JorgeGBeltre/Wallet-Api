@@ -21,5 +21,12 @@ namespace WalletApp.Application.Interfaces
         /// price. Degrades to a safe constant fallback if the RPC is unconfigured or unreachable.
         /// </summary>
         Task<decimal> EstimateFeeAsync();
+
+        /// <summary>
+        /// Lightweight liveness probe of the configured Ethereum RPC (a block-number call).
+        /// Returns false when the RPC is unconfigured (empty or the sample placeholder) or
+        /// unreachable, without throwing.
+        /// </summary>
+        Task<bool> IsHealthyAsync();
     }
 }
