@@ -338,7 +338,7 @@ git clone <repo-url> && cd WalletApp_API
 
 This checks for Docker, bootstraps `.env` from `.env.example` if missing, runs
 `docker compose up -d --build`, and waits for the API to report healthy — then
-prints the URLs. Open **Scalar** at `http://localhost:8080/scalar` to explore
+prints the URLs. Open **Scalar** at `http://localhost:18080/scalar` to explore
 the API. Safe to re-run.
 
 ### Prerequisites
@@ -437,7 +437,7 @@ docker compose up -d --build
 This starts:
 - `db` — PostgreSQL 17 (`localhost:5432`)
 - `redis` — Redis 7 (`localhost:6379`, required by the safetix RET registry)
-- `api` — the Web API (`localhost:8080` / `8081`), which auto-applies migrations and reads PayPal
+- `api` — the Web API (`localhost:18080` -> container `8080`, plus `8081`), which auto-applies migrations and reads PayPal
   credentials from `.env`.
 
 > **Secrets:** PayPal credentials are **never** committed. Locally with `dotnet run` they come from

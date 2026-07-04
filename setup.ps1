@@ -24,9 +24,9 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
-$ApiHealthUrl = 'http://localhost:8080/health/ready'
-$ApiUrl = 'http://localhost:8080'
-$ScalarUrl = 'http://localhost:8080/scalar'
+$ApiHealthUrl = 'http://localhost:18080/health/ready'
+$ApiUrl = 'http://localhost:18080'
+$ScalarUrl = 'http://localhost:18080/scalar'
 $PollIntervalSeconds = 5
 $PollTimeoutSeconds = 180
 
