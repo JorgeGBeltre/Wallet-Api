@@ -14,7 +14,8 @@ namespace WalletApp.IntegrationTests.Auth;
 /// These tests spin up the full pipeline but require a running PostgreSQL instance.
 /// Use Testcontainers or a test database for CI/CD.
 /// </summary>
-public sealed class AuthControllerTests : IClassFixture<CustomWebApplicationFactory>
+[Collection("Integration")]
+public sealed class AuthControllerTests
 {
     private readonly CustomWebApplicationFactory _factory;
     private readonly HttpClient _client;

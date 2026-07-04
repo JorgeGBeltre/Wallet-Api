@@ -9,7 +9,8 @@ namespace WalletApp.IntegrationTests.Security;
 /// requests. These guard against accidentally removing an [Authorize] attribute or
 /// misconfiguring the auth pipeline.
 /// </summary>
-public sealed class AuthSmokeTests : IClassFixture<CustomWebApplicationFactory>
+[Collection("Integration")]
+public sealed class AuthSmokeTests
 {
     private readonly HttpClient _client;
 

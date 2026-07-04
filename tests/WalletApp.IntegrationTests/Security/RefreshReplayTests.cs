@@ -9,7 +9,8 @@ namespace WalletApp.IntegrationTests.Security;
 /// Verifies refresh-token rotation (a used refresh token cannot be replayed) and
 /// access-token revocation on logout (a blacklisted jti is rejected on subsequent calls).
 /// </summary>
-public sealed class RefreshReplayTests : IClassFixture<CustomWebApplicationFactory>
+[Collection("Integration")]
+public sealed class RefreshReplayTests
 {
     private readonly CustomWebApplicationFactory _factory;
     private readonly HttpClient _client;
