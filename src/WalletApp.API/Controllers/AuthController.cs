@@ -7,11 +7,13 @@ using Microsoft.AspNetCore.RateLimiting;
 using WalletApp.Application.Interfaces;
 using WalletApp.Application.Auth.Commands.Activate;
 using WalletApp.Application.Auth.Commands.ForgotPassword;
+using WalletApp.Application.Auth.Commands.GoogleLogin;
 using WalletApp.Application.Auth.Commands.Login;
 using WalletApp.Application.Auth.Commands.Logout;
 using WalletApp.Application.Auth.Commands.RefreshToken;
 using WalletApp.Application.Auth.Commands.Register;
 using WalletApp.Application.Auth.Commands.ResetPassword;
+using WalletApp.Application.DTOs;
 
 namespace WalletApp.API.Controllers;
 
@@ -48,6 +50,14 @@ public sealed class AuthController : ControllerBase
     {
         var ip = HttpContext.Connection.RemoteIpAddress?.ToString() ?? "127.0.0.1";
         var result = await _sender.Send(new LoginCommand(request.Email, request.Password, ip), ct);
+        return result.IsSuccess ? Ok(result.Value) : Unauthorized(result.Error);
+    }
+
+    [HttpPost("google")]
+    public async Task<IActionResult> Google([FromBody] GoogleLoginRequest request, CancellationToken ct)
+    {
+        var ip = HttpContext.Connection.RemoteIpAddress?.ToString() ?? "127.0.0.1";
+        var result = await _sender.Send(new GoogleLoginCommand(request.IdToken, ip), ct);
         return result.IsSuccess ? Ok(result.Value) : Unauthorized(result.Error);
     }
 
