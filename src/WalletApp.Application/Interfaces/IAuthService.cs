@@ -9,7 +9,6 @@ namespace WalletApp.Application.Interfaces
         Task<AuthResponse> RegisterAsync(RegisterRequest request);
         Task<AuthResponse> ActivateAsync(ActivateRequest request);
         Task<AuthResponse> LoginAsync(LoginRequest request, string ipAddress);
-        Task<AuthResponse> GoogleLoginAsync(GoogleLoginRequest request, string ipAddress);
         Task<bool> ForgotPasswordAsync(ForgotPasswordRequest request);
         Task<bool> ResetPasswordAsync(ResetPasswordRequest request);
         Task<AuthResponse> RefreshTokenAsync(RefreshTokenRequest request);

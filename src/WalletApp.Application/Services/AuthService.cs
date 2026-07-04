@@ -150,59 +150,6 @@ public class AuthService : IAuthService
         return new AuthResponse(true, token, refreshToken, user.Email, user.FullName, null, user.Id, user.KycStatus);
     }
 
-    public async Task<AuthResponse> GoogleLoginAsync(GoogleLoginRequest request, string ipAddress)
-    {
-        try
-        {
-            var payload = await Google.Apis.Auth.GoogleJsonWebSignature.ValidateAsync(request.IdToken);
-            if (payload is null) return new AuthResponse(false, null, null, null, null, "Invalid Google Token.");
-
-            var user = await _userRepository.GetByGoogleIdAsync(payload.Subject)
-                       ?? await _userRepository.GetByEmailAsync(payload.Email);
-
-            if (user is null)
-            {
-                var salt = new byte[16];
-                System.Security.Cryptography.RandomNumberGenerator.Fill(salt);
-                user = new User
-                {
-                    Email = payload.Email.ToLowerInvariant(),
-                    FullName = payload.Name,
-                    GoogleId = payload.Subject,
-                    PasswordHash = _argon2Service.HashPassword(Guid.NewGuid().ToString(), salt),
-                    PasswordSalt = salt,
-                    IsActive = true,
-                    KycStatus = "PENDING"
-                };
-
-                user.RaiseDomainEvent(UserRegisteredDomainEvent.Create(user.Id, user.Email, user.FullName));
-
-                await _userRepository.AddAsync(user);
-                await _unitOfWork.SaveChangesAsync();
-                await _walletService.CreateHdWalletsForUserAsync(user);
-                await _unitOfWork.SaveChangesAsync();
-            }
-
-            var token = _tokenService.GenerateAccessToken(user);
-            var refreshToken = _tokenService.GenerateRefreshToken();
-            var session = new UserSession
-            {
-                UserId = user.Id,
-                RefreshTokenHash = BCrypt.Net.BCrypt.HashPassword(refreshToken),
-                IpAddress = ipAddress,
-                ExpiresAt = DateTime.UtcNow.AddDays(7)
-            };
-            await _sessionRepository.AddAsync(session);
-            await _unitOfWork.SaveChangesAsync();
-
-            return new AuthResponse(true, token, refreshToken, user.Email, user.FullName, null, user.Id, user.KycStatus);
-        }
-        catch (Exception ex)
-        {
-            return new AuthResponse(false, null, null, null, null, $"Google auth failed: {ex.Message}");
-        }
-    }
-
     public async Task<bool> ForgotPasswordAsync(ForgotPasswordRequest request)
     {
         var user = await _userRepository.GetByEmailAsync(request.Email);

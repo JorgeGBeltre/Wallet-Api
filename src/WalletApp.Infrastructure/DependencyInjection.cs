@@ -103,6 +103,7 @@ public static class DependencyInjection
         services.AddScoped<IKeyVaultService, KeyVaultService>();
         services.AddScoped<IOtpService, OtpService>();
         services.AddScoped<ITokenService, TokenService>();
+        services.AddScoped<IGoogleTokenValidator, GoogleTokenValidator>();
 
         // ─── Notifications (OTP delivery) ──────────────────────────────────────
         // Real SMTP email when configured (MailKit); otherwise log-only for development.

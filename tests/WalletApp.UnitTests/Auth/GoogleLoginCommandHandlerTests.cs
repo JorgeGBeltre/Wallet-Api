@@ -1,0 +1,180 @@
+using FluentAssertions;
+using Moq;
+using WalletApp.Application.Auth.Commands.GoogleLogin;
+using WalletApp.Application.Interfaces;
+using WalletApp.Domain.Entities;
+using WalletApp.Domain.Interfaces;
+
+namespace WalletApp.UnitTests.Auth;
+
+public sealed class GoogleLoginCommandHandlerTests
+{
+    private readonly Mock<IGoogleTokenValidator> _googleTokenValidatorMock = new();
+    private readonly Mock<IUserRepository> _userRepositoryMock = new();
+    private readonly Mock<IUserSessionRepository> _sessionRepositoryMock = new();
+    private readonly Mock<ITokenService> _tokenServiceMock = new();
+    private readonly Mock<IWalletService> _walletServiceMock = new();
+    private readonly Mock<IArgon2Service> _argon2ServiceMock = new();
+    private readonly Mock<IUnitOfWork> _unitOfWorkMock = new();
+
+    private GoogleLoginCommandHandler CreateHandler() => new(
+        _googleTokenValidatorMock.Object,
+        _userRepositoryMock.Object,
+        _sessionRepositoryMock.Object,
+        _tokenServiceMock.Object,
+        _walletServiceMock.Object,
+        _argon2ServiceMock.Object,
+        _unitOfWorkMock.Object);
+
+    private void SetupCommonMocks()
+    {
+        _tokenServiceMock.Setup(s => s.GenerateAccessToken(It.IsAny<User>())).Returns("access-token");
+        _tokenServiceMock.Setup(s => s.GenerateRefreshToken()).Returns("refresh-token");
+        _unitOfWorkMock.Setup(u => u.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
+        _argon2ServiceMock.Setup(s => s.HashPassword(It.IsAny<string>(), It.IsAny<byte[]>())).Returns("hashed");
+        _walletServiceMock.Setup(s => s.CreateHdWalletsForUserAsync(It.IsAny<User>())).ReturnsAsync(new List<Wallet>());
+    }
+
+    [Fact]
+    public async Task Handle_ValidToken_ExistingUserByGoogleId_ReturnsSuccessWithoutCreatingNewUser()
+    {
+        // Arrange
+        SetupCommonMocks();
+        var command = new GoogleLoginCommand("valid-id-token", "1.2.3.4");
+        var payload = new GoogleTokenPayload("google-sub-123", "existing@example.com", "Existing User");
+        var existingUser = new User
+        {
+            Email = "existing@example.com",
+            FullName = "Existing User",
+            GoogleId = "google-sub-123",
+            IsActive = true,
+            KycStatus = "PENDING"
+        };
+
+        _googleTokenValidatorMock
+            .Setup(v => v.ValidateAsync(command.IdToken, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(payload);
+
+        _userRepositoryMock
+            .Setup(r => r.GetByGoogleIdAsync(payload.Subject))
+            .ReturnsAsync(existingUser);
+
+        var handler = CreateHandler();
+
+        // Act
+        var result = await handler.Handle(command, CancellationToken.None);
+
+        // Assert
+        result.IsSuccess.Should().BeTrue();
+        result.Value.AccessToken.Should().NotBeNullOrEmpty();
+        result.Value.RefreshToken.Should().NotBeNullOrEmpty();
+
+        _userRepositoryMock.Verify(r => r.AddAsync(It.IsAny<User>()), Times.Never);
+        _sessionRepositoryMock.Verify(r => r.AddAsync(It.IsAny<UserSession>()), Times.Once);
+        _unitOfWorkMock.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.AtLeastOnce);
+    }
+
+    [Fact]
+    public async Task Handle_ValidToken_NoExistingUser_CreatesNewUserAndReturnsTokens()
+    {
+        // Arrange
+        SetupCommonMocks();
+        var command = new GoogleLoginCommand("valid-id-token", "1.2.3.4");
+        var payload = new GoogleTokenPayload("google-sub-new", "newuser@example.com", "New Google User");
+
+        _googleTokenValidatorMock
+            .Setup(v => v.ValidateAsync(command.IdToken, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(payload);
+
+        _userRepositoryMock.Setup(r => r.GetByGoogleIdAsync(payload.Subject)).ReturnsAsync((User?)null);
+        _userRepositoryMock.Setup(r => r.GetByEmailAsync(payload.Email)).ReturnsAsync((User?)null);
+
+        User? createdUser = null;
+        _userRepositoryMock
+            .Setup(r => r.AddAsync(It.IsAny<User>()))
+            .Callback<User>(u => createdUser = u)
+            .Returns(Task.CompletedTask);
+
+        var handler = CreateHandler();
+
+        // Act
+        var result = await handler.Handle(command, CancellationToken.None);
+
+        // Assert
+        result.IsSuccess.Should().BeTrue();
+        result.Value.AccessToken.Should().NotBeNullOrEmpty();
+        result.Value.RefreshToken.Should().NotBeNullOrEmpty();
+
+        createdUser.Should().NotBeNull();
+        createdUser!.GoogleId.Should().Be(payload.Subject);
+        createdUser.Email.Should().Be(payload.Email.ToLowerInvariant());
+        createdUser.IsActive.Should().BeTrue();
+        createdUser.KycStatus.Should().Be("PENDING");
+
+        _userRepositoryMock.Verify(r => r.AddAsync(It.IsAny<User>()), Times.Once);
+        _walletServiceMock.Verify(s => s.CreateHdWalletsForUserAsync(It.IsAny<User>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task Handle_ValidToken_ExistingUserByEmailWithoutGoogleId_LinksGoogleIdAndReturnsTokens()
+    {
+        // Arrange
+        SetupCommonMocks();
+        var command = new GoogleLoginCommand("valid-id-token", "1.2.3.4");
+        var payload = new GoogleTokenPayload("google-sub-link", "linkme@example.com", "Link Me");
+        var existingUser = new User
+        {
+            Email = "linkme@example.com",
+            FullName = "Link Me",
+            GoogleId = null,
+            IsActive = true,
+            KycStatus = "PENDING"
+        };
+
+        _googleTokenValidatorMock
+            .Setup(v => v.ValidateAsync(command.IdToken, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(payload);
+
+        _userRepositoryMock.Setup(r => r.GetByGoogleIdAsync(payload.Subject)).ReturnsAsync((User?)null);
+        _userRepositoryMock.Setup(r => r.GetByEmailAsync(payload.Email)).ReturnsAsync(existingUser);
+
+        var handler = CreateHandler();
+
+        // Act
+        var result = await handler.Handle(command, CancellationToken.None);
+
+        // Assert
+        result.IsSuccess.Should().BeTrue();
+        result.Value.AccessToken.Should().NotBeNullOrEmpty();
+        result.Value.RefreshToken.Should().NotBeNullOrEmpty();
+
+        existingUser.GoogleId.Should().Be(payload.Subject);
+        _userRepositoryMock.Verify(r => r.AddAsync(It.IsAny<User>()), Times.Never);
+        _userRepositoryMock.Verify(r => r.Update(existingUser), Times.Once);
+    }
+
+    [Fact]
+    public async Task Handle_InvalidToken_ReturnsFailureWithoutWritingAnything()
+    {
+        // Arrange
+        var command = new GoogleLoginCommand("invalid-id-token", "1.2.3.4");
+
+        _googleTokenValidatorMock
+            .Setup(v => v.ValidateAsync(command.IdToken, It.IsAny<CancellationToken>()))
+            .ReturnsAsync((GoogleTokenPayload?)null);
+
+        var handler = CreateHandler();
+
+        // Act
+        var result = await handler.Handle(command, CancellationToken.None);
+
+        // Assert
+        result.IsFailure.Should().BeTrue();
+        result.Error.Code.Should().Be("Auth.InvalidGoogleToken");
+
+        _userRepositoryMock.Verify(r => r.AddAsync(It.IsAny<User>()), Times.Never);
+        _userRepositoryMock.Verify(r => r.Update(It.IsAny<User>()), Times.Never);
+        _sessionRepositoryMock.Verify(r => r.AddAsync(It.IsAny<UserSession>()), Times.Never);
+        _unitOfWorkMock.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+}
