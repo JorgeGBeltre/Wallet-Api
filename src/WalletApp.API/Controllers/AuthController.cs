@@ -16,6 +16,7 @@ using WalletApp.Application.Auth.Commands.ResetPassword;
 using WalletApp.Application.Auth.Commands.TwoFactor.Disable;
 using WalletApp.Application.Auth.Commands.TwoFactor.Enable;
 using WalletApp.Application.Auth.Commands.TwoFactor.Verify;
+using WalletApp.Application.Auth.Commands.VerifyLogin2fa;
 using WalletApp.Application.DTOs;
 
 namespace WalletApp.API.Controllers;
@@ -53,6 +54,19 @@ public sealed class AuthController : ControllerBase
     {
         var ip = HttpContext.Connection.RemoteIpAddress?.ToString() ?? "127.0.0.1";
         var result = await _sender.Send(new LoginCommand(request.Email, request.Password, ip), ct);
+        return result.IsSuccess ? Ok(result.Value) : Unauthorized(result.Error);
+    }
+
+    /// <summary>
+    /// Completes a password login gated by TOTP 2FA (see <see cref="Login"/>): re-verifies the
+    /// password and, on a valid authenticator code, issues tokens exactly like a normal login.
+    /// Anonymous because the caller is not yet authenticated at this point in the flow.
+    /// </summary>
+    [HttpPost("login/verify-2fa")]
+    [AllowAnonymous]
+    public async Task<IActionResult> VerifyLogin2fa([FromBody] VerifyLogin2faRequest request, CancellationToken ct)
+    {
+        var result = await _sender.Send(new VerifyLogin2faCommand(request.Email, request.Password, request.Code), ct);
         return result.IsSuccess ? Ok(result.Value) : Unauthorized(result.Error);
     }
 
@@ -142,3 +156,6 @@ public sealed record LoginRequest(string Email, string Password);
 
 /// <summary>Body for the 2FA verify/disable endpoints.</summary>
 public sealed record TwoFactorCodeRequest(string Code);
+
+/// <summary>Body for completing a TOTP-gated password login.</summary>
+public sealed record VerifyLogin2faRequest(string Email, string Password, string Code);

@@ -73,6 +73,14 @@ internal sealed class LoginCommandHandler : IRequestHandler<LoginCommand, Result
         user.LastLoginIp = request.IpAddress;
         _userRepository.Update(user);
 
+        if (user.TotpEnabled)
+        {
+            // Password is correct, but the account has TOTP 2FA enabled: do NOT issue tokens or
+            // create a session yet. The client must call /auth/login/verify-2fa with a valid code.
+            await _unitOfWork.SaveChangesAsync(cancellationToken);
+            return new AuthResponse(true, null, null, user.Email, user.FullName, null, user.Id, user.KycStatus, RequiresTwoFactor: true);
+        }
+
         var accessToken = _tokenService.GenerateAccessToken(user);
         var refreshToken = _tokenService.GenerateRefreshToken();
         var refreshHash = BCrypt.Net.BCrypt.HashPassword(refreshToken);
