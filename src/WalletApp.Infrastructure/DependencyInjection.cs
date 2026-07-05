@@ -12,6 +12,7 @@ using WalletApp.Infrastructure.External.MonCash;
 using WalletApp.Infrastructure.External.Notifications;
 using WalletApp.Infrastructure.External.PayPal;
 using WalletApp.Infrastructure.External.Prices;
+using WalletApp.Infrastructure.External.Yields;
 using WalletApp.Infrastructure.Redis;
 using WalletApp.Infrastructure.Security;
 using WalletApp.Infrastructure.Security.Services;
@@ -128,6 +129,14 @@ public static class DependencyInjection
             {
                 client.BaseAddress = new Uri("https://api.coingecko.com/api/v3/");
                 client.Timeout = TimeSpan.FromSeconds(10);
+            })
+            .AddStandardResilienceHandler();
+
+        // ─── DeFi yield feed (curated pool APYs via DeFiLlama's free API) ──────
+        services.AddHttpClient<IYieldFeed, DeFiLlamaYieldFeed>(client =>
+            {
+                client.BaseAddress = new Uri("https://yields.llama.fi/");
+                client.Timeout = TimeSpan.FromSeconds(15);
             })
             .AddStandardResilienceHandler();
 

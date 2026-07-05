@@ -61,10 +61,8 @@ namespace WalletApp.Infrastructure.External.MonCash
             var response = await _httpClient.SendAsync(request);
             if (!response.IsSuccessStatusCode)
             {
-                // Fallback for simulation/testing if credentials are dummy
-                _cachedToken = "MOCK_MONCASH_TOKEN_" + Guid.NewGuid().ToString("N");
-                _tokenExpiry = DateTime.UtcNow.AddMinutes(50);
-                return _cachedToken;
+                var err = await response.Content.ReadAsStringAsync();
+                throw new InvalidOperationException($"MonCash token request failed ({(int)response.StatusCode}): {err}");
             }
 
             var responseContent = await response.Content.ReadAsStringAsync();
@@ -102,10 +100,8 @@ namespace WalletApp.Infrastructure.External.MonCash
                 var response = await _httpClient.SendAsync(request);
                 if (!response.IsSuccessStatusCode)
                 {
-                    // Fallback mock payment for testing
-                    string mockToken = Guid.NewGuid().ToString("N");
-                    string redirectUrl = $"{RedirectBaseUrl}/Payment/Redirect?token={mockToken}";
-                    return new MonCashPaymentResult(true, mockToken, redirectUrl, null);
+                    var err = await response.Content.ReadAsStringAsync();
+                    return new MonCashPaymentResult(false, null, null, $"MonCash CreatePayment failed ({(int)response.StatusCode}): {err}");
                 }
 
                 var content = await response.Content.ReadAsStringAsync();
@@ -119,12 +115,9 @@ namespace WalletApp.Infrastructure.External.MonCash
 
                 return new MonCashPaymentResult(false, null, null, "Failed to create payment in MonCash.");
             }
-            catch (Exception)
+            catch (Exception ex)
             {
-                // Fallback for simulation
-                string mockToken = Guid.NewGuid().ToString("N");
-                string redirectUrl = $"{RedirectBaseUrl}/Payment/Redirect?token={mockToken}";
-                return new MonCashPaymentResult(true, mockToken, redirectUrl, null);
+                return new MonCashPaymentResult(false, null, null, $"MonCash CreatePayment error: {ex.Message}");
             }
         }
 
@@ -145,7 +138,7 @@ namespace WalletApp.Infrastructure.External.MonCash
                 var response = await _httpClient.SendAsync(request);
                 if (!response.IsSuccessStatusCode)
                 {
-                    return new MonCashCaptureResult("SUCCESS", 1000m, "MOCK_TRANSACTION_PAYMENT");
+                    return new MonCashCaptureResult("FAILED", 0m, "");
                 }
 
                 var content = await response.Content.ReadAsStringAsync();
@@ -154,7 +147,7 @@ namespace WalletApp.Infrastructure.External.MonCash
             }
             catch
             {
-                return new MonCashCaptureResult("SUCCESS", 1000m, "MOCK_TRANSACTION_PAYMENT");
+                return new MonCashCaptureResult("FAILED", 0m, "");
             }
         }
     }
