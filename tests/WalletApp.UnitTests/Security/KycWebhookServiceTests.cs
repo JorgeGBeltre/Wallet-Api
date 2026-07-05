@@ -1,5 +1,5 @@
-using Microsoft.Extensions.Configuration;
 using WalletApp.Application.DTOs;
+using WalletApp.Application.Interfaces;
 using WalletApp.Application.Services;
 using WalletApp.Domain.Entities;
 using WalletApp.Domain.Interfaces;
@@ -11,13 +11,13 @@ public sealed class KycWebhookServiceTests
     private readonly Mock<IUserRepository> _users = new();
     private readonly Mock<IAuditLogRepository> _audit = new();
     private readonly Mock<IUnitOfWork> _uow = new();
+    private readonly Mock<IKycProviderClient> _providerClient = new();
     private readonly KycService _sut;
 
     public KycWebhookServiceTests()
     {
         _audit.Setup(a => a.AddAsync(It.IsAny<AuditLog>())).Returns(Task.CompletedTask);
-        IConfiguration config = new ConfigurationBuilder().AddInMemoryCollection().Build();
-        _sut = new KycService(_users.Object, _audit.Object, _uow.Object, config);
+        _sut = new KycService(_users.Object, _audit.Object, _uow.Object, _providerClient.Object);
     }
 
     [Fact]

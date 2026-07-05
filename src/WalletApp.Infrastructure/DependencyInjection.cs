@@ -8,6 +8,7 @@ using WalletApp.Domain.Interfaces;
 using WalletApp.Infrastructure.Blockchain;
 using WalletApp.Infrastructure.Data;
 using WalletApp.Infrastructure.Data.Repositories;
+using WalletApp.Infrastructure.External.Kyc;
 using WalletApp.Infrastructure.External.MonCash;
 using WalletApp.Infrastructure.External.Notifications;
 using WalletApp.Infrastructure.External.PayPal;
@@ -147,6 +148,13 @@ public static class DependencyInjection
         services.AddHttpClient<IPayPalService, PayPalService>()
             .AddStandardResilienceHandler();
         services.AddHttpClient<IMonCashClient, MonCashClient>()
+            .AddStandardResilienceHandler();
+
+        // ─── KYC provider (Sumsub) ──────────────────────────────────────────────
+        // Config-gated: empty Kyc:ApiToken/SecretKey keeps IsConfigured=false, so
+        // KycService returns the honest Kyc.NotConfigured failure without ever calling out.
+        services.Configure<KycOptions>(configuration.GetSection(KycOptions.SectionName));
+        services.AddHttpClient<IKycProviderClient, SumsubKycProviderClient>()
             .AddStandardResilienceHandler();
 
         return services;

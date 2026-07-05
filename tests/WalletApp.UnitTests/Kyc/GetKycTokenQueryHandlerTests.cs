@@ -1,4 +1,3 @@
-using Microsoft.Extensions.Configuration;
 using WalletApp.Application.DTOs;
 using WalletApp.Application.Interfaces;
 using WalletApp.Application.Kyc.Queries.GetKycToken;
@@ -56,23 +55,25 @@ public sealed class KycServiceGenerateSdkTokenTests
     private readonly Mock<IUserRepository> _users = new();
     private readonly Mock<IAuditLogRepository> _audit = new();
     private readonly Mock<IUnitOfWork> _uow = new();
+    private readonly Mock<IKycProviderClient> _providerClient = new();
 
-    private KycService BuildService(IConfiguration configuration) =>
-        new(_users.Object, _audit.Object, _uow.Object, configuration);
+    private KycService BuildService() =>
+        new(_users.Object, _audit.Object, _uow.Object, _providerClient.Object);
 
     [Fact]
     public async Task GenerateSdkToken_WhenNoProviderConfigured_ReturnsNotConfiguredFailure()
     {
         var user = new User { KycStatus = "PENDING" };
         _users.Setup(r => r.GetByIdAsync(user.Id)).ReturnsAsync(user);
-        IConfiguration emptyConfig = new ConfigurationBuilder().AddInMemoryCollection().Build();
-        var sut = BuildService(emptyConfig);
+        _providerClient.Setup(c => c.IsConfigured).Returns(false);
+        var sut = BuildService();
 
         var result = await sut.GenerateSdkTokenAsync(user.Id);
 
         result.IsFailure.Should().BeTrue();
         result.Error.Code.Should().Be("Kyc.NotConfigured");
         result.Error.Should().Be(KycService.NotConfiguredError);
+        _providerClient.Verify(c => c.GetSdkTokenAsync(It.IsAny<Guid>()), Times.Never);
     }
 
     [Fact]
@@ -80,8 +81,8 @@ public sealed class KycServiceGenerateSdkTokenTests
     {
         var user = new User { KycStatus = "PENDING" };
         _users.Setup(r => r.GetByIdAsync(user.Id)).ReturnsAsync(user);
-        IConfiguration emptyConfig = new ConfigurationBuilder().AddInMemoryCollection().Build();
-        var sut = BuildService(emptyConfig);
+        _providerClient.Setup(c => c.IsConfigured).Returns(false);
+        var sut = BuildService();
 
         var result = await sut.GenerateSdkTokenAsync(user.Id);
 
@@ -94,8 +95,7 @@ public sealed class KycServiceGenerateSdkTokenTests
     [Fact]
     public async Task GenerateSdkToken_WhenUserDoesNotExist_Throws()
     {
-        IConfiguration emptyConfig = new ConfigurationBuilder().AddInMemoryCollection().Build();
-        var sut = BuildService(emptyConfig);
+        var sut = BuildService();
 
         var act = () => sut.GenerateSdkTokenAsync(Guid.NewGuid());
 

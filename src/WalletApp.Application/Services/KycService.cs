@@ -1,4 +1,3 @@
-using Microsoft.Extensions.Configuration;
 using WalletApp.Application.DTOs;
 using WalletApp.Application.Interfaces;
 using WalletApp.Domain.Entities;
@@ -12,7 +11,7 @@ public class KycService : IKycService
     private readonly IUserRepository _userRepository;
     private readonly IAuditLogRepository _auditLogRepository;
     private readonly IUnitOfWork _unitOfWork;
-    private readonly IConfiguration _configuration;
+    private readonly IKycProviderClient _kycProviderClient;
 
     public static readonly Error NotConfiguredError =
         new("Kyc.NotConfigured", "Identity verification is not available yet.");
@@ -21,12 +20,12 @@ public class KycService : IKycService
         IUserRepository userRepository,
         IAuditLogRepository auditLogRepository,
         IUnitOfWork unitOfWork,
-        IConfiguration configuration)
+        IKycProviderClient kycProviderClient)
     {
         _userRepository = userRepository;
         _auditLogRepository = auditLogRepository;
         _unitOfWork = unitOfWork;
-        _configuration = configuration;
+        _kycProviderClient = kycProviderClient;
     }
 
     public async Task<Result<KycTokenResponse>> GenerateSdkTokenAsync(Guid userId)
@@ -34,7 +33,7 @@ public class KycService : IKycService
         var user = await _userRepository.GetByIdAsync(userId)
             ?? throw new KeyNotFoundException("User not found.");
 
-        if (!IsProviderConfigured())
+        if (!_kycProviderClient.IsConfigured)
         {
             // Honest failure: no real KYC provider (Sumsub/Veriff) credentials are present yet.
             // Never fabricate a token — the client must handle this as "verification unavailable".
@@ -45,25 +44,12 @@ public class KycService : IKycService
     }
 
     /// <summary>
-    /// A real provider is considered configured once its API token/secret is supplied via
-    /// configuration (e.g. "Kyc:Provider" + "Kyc:ApiToken"). Both are absent today.
+    /// Delegates to the real provider client (Sumsub today) once configured. Kept as a seam so
+    /// tests can assert the service never calls out when unconfigured.
     /// </summary>
-    private bool IsProviderConfigured()
-    {
-        var provider = _configuration["Kyc:Provider"];
-        var apiToken = _configuration["Kyc:ApiToken"];
-        return !string.IsNullOrWhiteSpace(provider) && !string.IsNullOrWhiteSpace(apiToken);
-    }
-
-    // TODO(kyc-provider): Once Kyc:Provider / Kyc:ApiToken / Kyc:BaseUrl credentials are supplied,
-    // implement the real Sumsub/Veriff HTTP call here to mint a short-lived SDK token for `userId`
-    // (e.g. POST {BaseUrl}/resources/sdkIntegrations/levels/{levelName}/websdkLink with the
-    // provider's HMAC-signed auth headers) and return Result.Success(new KycTokenResponse { ... }).
     private Task<Result<KycTokenResponse>> CallProviderForSdkTokenAsync(Guid userId)
     {
-        throw new NotImplementedException(
-            "Real KYC provider integration is not implemented yet. " +
-            "IsProviderConfigured() must stay false until Kyc:Provider/Kyc:ApiToken are set.");
+        return _kycProviderClient.GetSdkTokenAsync(userId);
     }
 
     public async Task<KycStatusResponse> SubmitKycAsync(Guid userId, KycSubmitRequest request)
