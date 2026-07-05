@@ -7,6 +7,7 @@ using WalletApp.API.Extensions;
 using WalletApp.Application.Interfaces;
 using WalletApp.Application.Kyc.Commands.SubmitKyc;
 using WalletApp.Application.Kyc.Queries.GetKycStatus;
+using WalletApp.Application.Kyc.Queries.GetKycToken;
 using WalletApp.Application.DTOs;
 
 namespace WalletApp.API.Controllers;
@@ -40,6 +41,18 @@ public sealed class KycController : ControllerBase
     {
         var result = await _sender.Send(new GetKycStatusQuery(CurrentUserId), ct);
         return result.IsSuccess ? Ok(result.Value) : NotFound(result.Error);
+    }
+
+    /// <summary>
+    /// SDK token used by the client to launch the KYC provider's verification flow.
+    /// Returns an honest "Kyc.NotConfigured" failure until a real provider is wired up —
+    /// never a fabricated token.
+    /// </summary>
+    [HttpGet("token")]
+    public async Task<IActionResult> GetToken(CancellationToken ct)
+    {
+        var result = await _sender.Send(new GetKycTokenQuery(CurrentUserId), ct);
+        return result.IsSuccess ? Ok(result.Value) : BadRequest(result.Error);
     }
 
     [HttpPost("submit")]

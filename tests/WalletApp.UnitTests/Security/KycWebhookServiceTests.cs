@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Configuration;
 using WalletApp.Application.DTOs;
 using WalletApp.Application.Services;
 using WalletApp.Domain.Entities;
@@ -15,7 +16,8 @@ public sealed class KycWebhookServiceTests
     public KycWebhookServiceTests()
     {
         _audit.Setup(a => a.AddAsync(It.IsAny<AuditLog>())).Returns(Task.CompletedTask);
-        _sut = new KycService(_users.Object, _audit.Object, _uow.Object);
+        IConfiguration config = new ConfigurationBuilder().AddInMemoryCollection().Build();
+        _sut = new KycService(_users.Object, _audit.Object, _uow.Object, config);
     }
 
     [Fact]
