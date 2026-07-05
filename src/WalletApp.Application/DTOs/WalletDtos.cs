@@ -49,6 +49,10 @@ namespace WalletApp.Application.DTOs
         string? TransactionHash,
         string? ErrorMessage);
 
+    public record ExportMnemonicRequest(string Password, string Code);
+
+    public record MnemonicResponse(string Mnemonic);
+
     public record TransactionDto(
         Guid Id,
         string BlockchainNetwork,

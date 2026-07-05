@@ -24,6 +24,11 @@ namespace WalletApp.Domain.Entities
         public string? TotpSecret { get; set; }
         public bool TotpEnabled { get; set; } = false;
 
+        // Encrypted BIP39 recovery mnemonic for this user's HD wallets. Never stored in
+        // plaintext. Null for accounts created before this field existed (or if
+        // encryption failed at creation time) — export must fail closed in that case.
+        public string? EncryptedMnemonic { get; set; }
+
         // Navigation properties
         public virtual ICollection<Wallet> Wallets { get; set; } = new List<Wallet>();
         public virtual ICollection<UserSession> Sessions { get; set; } = new List<UserSession>();

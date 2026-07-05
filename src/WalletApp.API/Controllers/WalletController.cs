@@ -4,7 +4,9 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using System.Security.Claims;
 using WalletApp.Application.DTOs;
+using WalletApp.Application.Wallets.Commands.ExportMnemonic;
 using WalletApp.Application.Wallets.Commands.RegisterRet;
+using WalletApp.Application.Wallets.Commands.RequestMnemonicOtp;
 using WalletApp.Application.Wallets.Commands.RequestTransactionOtp;
 using WalletApp.Application.Wallets.Commands.ResolveRet;
 using WalletApp.Application.Wallets.Commands.SendCrypto;
@@ -101,6 +103,32 @@ public sealed class WalletController : ControllerBase
     {
         var result = await _sender.Send(
             new ResolveRetCommand(CurrentUserId, request.Ret, request.BlockchainNetwork), ct);
+        return result.IsSuccess ? Ok(result.Value) : BadRequest(result.Error);
+    }
+
+    /// <summary>
+    /// Issues a one-time code (delivered via email/SMS) required before the user's real
+    /// recovery mnemonic can be exported. Dedicated OTP purpose — a send/login OTP cannot
+    /// be reused here.
+    /// </summary>
+    [HttpPost("mnemonic/request-otp")]
+    [EnableRateLimiting("auth")]
+    public async Task<IActionResult> RequestMnemonicOtp(CancellationToken ct)
+    {
+        var result = await _sender.Send(new RequestMnemonicOtpCommand(CurrentUserId), ct);
+        return result.IsSuccess ? Ok() : BadRequest(result.Error);
+    }
+
+    /// <summary>
+    /// Reveals the user's real BIP39 recovery mnemonic. Requires BOTH the account
+    /// password and a fresh mnemonic-export OTP; neither factor alone is sufficient.
+    /// </summary>
+    [HttpPost("mnemonic/export")]
+    [EnableRateLimiting("auth")]
+    public async Task<IActionResult> ExportMnemonic([FromBody] ExportMnemonicRequest request, CancellationToken ct)
+    {
+        var result = await _sender.Send(
+            new ExportMnemonicCommand(CurrentUserId, request.Password, request.Code), ct);
         return result.IsSuccess ? Ok(result.Value) : BadRequest(result.Error);
     }
 }

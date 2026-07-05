@@ -5,6 +5,7 @@ namespace WalletApp.Domain.Enums
         AccountActivation,
         PasswordReset,
         TransactionConfirm,
-        Login2fa
+        Login2fa,
+        MnemonicExport
     }
 }

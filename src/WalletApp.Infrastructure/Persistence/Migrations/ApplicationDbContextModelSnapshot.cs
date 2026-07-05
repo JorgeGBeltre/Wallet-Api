@@ -1154,6 +1154,10 @@ namespace WalletApp.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(255)")
                         .HasColumnName("email");
 
+                    b.Property<string>("EncryptedMnemonic")
+                        .HasColumnType("text")
+                        .HasColumnName("encrypted_mnemonic");
+
                     b.Property<int>("FailedLoginAttempts")
                         .HasColumnType("integer")
                         .HasColumnName("failed_login_attempts");

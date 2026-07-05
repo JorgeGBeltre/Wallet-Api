@@ -57,6 +57,13 @@ namespace WalletApp.Application.Services
             var seed = mnemonic.DeriveSeed();
             var masterKey = NBitcoin.ExtKey.CreateFromSeed(seed);
 
+            // Persist the mnemonic ENCRYPTED (same envelope encryption used for private
+            // keys) so the real recovery phrase can later be exported to the user under
+            // the password+OTP gated flow. Never store it in plaintext.
+            var mnemonicBytes = Encoding.UTF8.GetBytes(mnemonic.ToString());
+            user.EncryptedMnemonic = await _keyVaultService.EncryptPrivateKeyAsync(mnemonicBytes);
+            Array.Clear(mnemonicBytes, 0, mnemonicBytes.Length);
+
             var wallets = new List<Wallet>();
 
             // 1. Ethereum / EVM Wallet (Sepolia Testnet as primary)
