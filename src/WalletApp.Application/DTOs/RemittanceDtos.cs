@@ -52,4 +52,15 @@ namespace WalletApp.Application.DTOs
         string DestinationPhone,
         DateTime CreatedAt,
         DateTime? ConfirmedAt);
+
+    /// <summary>
+    /// MonCash webhook (IPN) notification payload, received after the HMAC signature has
+    /// already been verified upstream in the controller.
+    /// </summary>
+    public class MonCashWebhookPayload
+    {
+        public string OrderId { get; set; } = string.Empty;
+        public string TransactionId { get; set; } = string.Empty;
+        public string Status { get; set; } = string.Empty;
+    }
 }

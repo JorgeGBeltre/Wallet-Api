@@ -148,8 +148,15 @@ public class RemittanceService : IRemittanceService
         var tx = txs.FirstOrDefault();
         if (tx is null) return false;
 
-        if (status.Equals("SUCCESS", StringComparison.OrdinalIgnoreCase) ||
-            status.Equals("successful", StringComparison.OrdinalIgnoreCase))
+        // Already in a final state — a redelivered webhook must be a no-op so it never
+        // flips a SUCCESSFUL transaction back to FAILED (or re-settles it) on retry.
+        if (tx.MonCashStatus is "SUCCESSFUL" or "FAILED")
+            return true;
+
+        bool isSuccess = status.Equals("SUCCESS", StringComparison.OrdinalIgnoreCase) ||
+            status.Equals("successful", StringComparison.OrdinalIgnoreCase);
+
+        if (isSuccess)
         {
             tx.MonCashStatus = "SUCCESSFUL";
             tx.Status = Domain.Enums.TransactionStatus.Confirmed;

@@ -3,9 +3,11 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using System.Security.Claims;
+using System.Text.Json;
 using WalletApp.API.Extensions;
 using WalletApp.Application.DTOs;
 using WalletApp.Application.Interfaces;
+using WalletApp.Application.Remittance.Commands.ProcessMonCashWebhook;
 using WalletApp.Application.Remittance.Commands.SendRemittance;
 using WalletApp.Application.Remittance.Queries.GetRemittanceHistory;
 
@@ -18,11 +20,19 @@ public sealed class RemittanceController : ControllerBase
 {
     private readonly ISender _sender;
     private readonly IWebhookSignatureValidator _signatureValidator;
+    private readonly ILogger<RemittanceController> _logger;
 
-    public RemittanceController(ISender sender, IWebhookSignatureValidator signatureValidator)
+    private static readonly JsonSerializerOptions s_webhookJsonOptions = new()
+    {
+        PropertyNameCaseInsensitive = true
+    };
+
+    public RemittanceController(
+        ISender sender, IWebhookSignatureValidator signatureValidator, ILogger<RemittanceController> logger)
     {
         _sender = sender;
         _signatureValidator = signatureValidator;
+        _logger = logger;
     }
 
     private Guid CurrentUserId => Guid.Parse(User.FindFirstValue("sub")!);
@@ -46,7 +56,7 @@ public sealed class RemittanceController : ControllerBase
     /// <summary>MonCash payment webhook — anonymous, verified by HMAC-SHA256 signature.</summary>
     [HttpPost("webhook/moncash")]
     [AllowAnonymous]
-    public async Task<IActionResult> MonCashWebhook()
+    public async Task<IActionResult> MonCashWebhook(CancellationToken ct)
     {
         var rawBody = await Request.ReadRawBodyAsync();
         var signature = Request.Headers["X-MonCash-Signature"].ToString();
@@ -54,7 +64,29 @@ public sealed class RemittanceController : ControllerBase
         if (!_signatureValidator.IsValid("MonCash", rawBody, signature))
             return Unauthorized();
 
-        // TODO: deserialize rawBody and forward to handler via MediatR notification.
+        MonCashWebhookPayload? payload;
+        try
+        {
+            payload = JsonSerializer.Deserialize<MonCashWebhookPayload>(rawBody, s_webhookJsonOptions);
+        }
+        catch (JsonException ex)
+        {
+            _logger.LogWarning(ex, "MonCash webhook payload could not be parsed.");
+            return Ok();
+        }
+
+        if (payload is null || string.IsNullOrWhiteSpace(payload.OrderId))
+        {
+            _logger.LogWarning("MonCash webhook payload was empty or missing an order id.");
+            return Ok();
+        }
+
+        var result = await _sender.Send(new ProcessMonCashWebhookCommand(payload), ct);
+        if (result.IsFailure)
+            _logger.LogWarning("MonCash webhook not settled: {Error}", result.Error.Description);
+
+        // Always 200 for understood requests (settled, already-final, or unmatched reference)
+        // so MonCash stops retrying the delivery.
         return Ok();
     }
 }
