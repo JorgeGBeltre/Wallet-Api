@@ -49,14 +49,20 @@ public sealed class SumsubKycProviderClient : IKycProviderClient
             return Result.Failure<KycTokenResponse>(NotConfiguredError);
         }
 
-        var pathWithQuery = $"/resources/accessTokens?userId={Uri.EscapeDataString(userId.ToString())}&levelName={Uri.EscapeDataString(_options.LevelName)}";
+        // Config binding overwrites the class defaults with "" when a section key is present
+        // but blank (e.g. a documented-but-unfilled appsettings entry) — fall back so a user
+        // who only fills in Provider/ApiToken/SecretKey still gets working BaseUrl/LevelName.
+        var baseUrl = string.IsNullOrWhiteSpace(_options.BaseUrl) ? "https://api.sumsub.com" : _options.BaseUrl;
+        var levelName = string.IsNullOrWhiteSpace(_options.LevelName) ? "basic-kyc-level" : _options.LevelName;
+
+        var pathWithQuery = $"/resources/accessTokens?userId={Uri.EscapeDataString(userId.ToString())}&levelName={Uri.EscapeDataString(levelName)}";
         const string method = "POST";
         const string body = ""; // empty body, per Sumsub's accessTokens endpoint
 
         var ts = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
         var signature = BuildSignature(_options.SecretKey, ts, method, pathWithQuery, body);
 
-        using var request = new HttpRequestMessage(HttpMethod.Post, $"{_options.BaseUrl.TrimEnd('/')}{pathWithQuery}");
+        using var request = new HttpRequestMessage(HttpMethod.Post, $"{baseUrl.TrimEnd('/')}{pathWithQuery}");
         request.Headers.Add("X-App-Token", _options.ApiToken);
         request.Headers.Add("X-App-Access-Ts", ts.ToString());
         request.Headers.Add("X-App-Access-Sig", signature);
