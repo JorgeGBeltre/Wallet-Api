@@ -135,6 +135,15 @@ public class AuthService : IAuthService
         user.LastLoginIp = ipAddress;
         _userRepository.Update(user);
 
+        if (user.TotpEnabled)
+        {
+            // Password is correct, but the account has TOTP 2FA enabled: do NOT issue tokens or
+            // create a session yet. The client must call /auth/login/verify-2fa with a valid code.
+            // Mirrors the gate in LoginCommandHandler so this legacy path can't bypass 2FA.
+            await _unitOfWork.SaveChangesAsync();
+            return new AuthResponse(true, null, null, user.Email, user.FullName, null, user.Id, user.KycStatus, RequiresTwoFactor: true);
+        }
+
         var token = _tokenService.GenerateAccessToken(user);
         var refreshToken = _tokenService.GenerateRefreshToken();
         var session = new UserSession
