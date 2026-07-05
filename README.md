@@ -105,15 +105,14 @@ public class Result {
 
 ---
 
-## Key Features
-
-- **Robust User Authentication**: Registration, email activation via OTP codes, secure login with Argon2, RS256 JWT handling (short-lived access tokens, long-lived refresh tokens), **logout that revokes the access token immediately** (jti blacklist), and password resets.
-- **Transactional Email (MailKit)**: OTP, activation and verification codes are delivered over SMTP via MailKit when configured, with a log-only fallback for development.
-- **BIP39/BIP44 HD Wallets**: Automatic generation of EVM, Bitcoin, and Solana wallet keys derived from a single English mnemonic seed on user registration.
+- **Robust User Authentication**: Registration, email activation via OTP codes, secure login with Argon2, RS256 JWT handling (short-lived access tokens, long-lived refresh tokens), **logout that revokes the access token immediately** (jti blacklist), password resets, **Two-Factor Authentication (2FA TOTP)** enrollment/verification/disablement, and **Google Sign-In** with first-time user email verification.
+- **Transactional Email (MailKit)**: OTP, activation, password reset, and recovery codes are delivered over SMTP via MailKit when configured, with a log-only fallback for development.
+- **BIP39/BIP44 HD Wallets**: Automatic generation of EVM, Bitcoin, and Solana wallet keys derived from a single English mnemonic seed on user registration. The seed is **stored securely encrypted** at rest using Key Vault, and can be exported via a biometric-gated, two-factor authenticated flow (password + emailed OTP code).
 - **Solana Blockchain Service**: Live balance checks and secure transaction broadcasts on Solana Devnet, complete with gas/fee calculation and memory clearing.
-- **Haiti Remittances Engine**: Cross-border remittance from USDC wallets directly to Haitian phone numbers using **MonCash** payout API, tracking transactions from Pending to Success/Failure via webhooks.
+- **DeFi Yields Feed**: Integration with the **DeFiLlama pools API** to stream real-time top DeFi yields and APYs for curated projects.
+- **Haiti Remittances Engine**: Cross-border remittance from USDC wallets directly to Haitian phone numbers using **MonCash** payout API, settling transactions from Pending to Success/Failure via webhooks.
 - **PayPal Payment integration**: Multi-currency checkout orders and captures to load the fiat balance, with idempotent crediting, certificate-verified webhooks, and **refund/reversal handling** that debits the ledger. Order lifecycle is recorded in a `payments` table for reconciliation.
-- **KYC Verification Pipeline**: Identity verification tracking (Sumsub/Veriff integrations) with webhook callbacks to transition status (`PENDING` -> `APPROVED` / `REJECTED`).
+- **KYC Verification Pipeline**: Real identity verification tracking via **Sumsub** WebSDK/Mobile SDK session tokens (`GET api/v1/kyc/token`), client-side SDK launching, and signature-verified webhook callbacks (`POST api/v1/kyc/webhook`) to transition status (`PENDING` -> `APPROVED` / `REJECTED`).
 - **Encrypted Card Storage**: Sensitive credit card numbers and CVVs are encrypted at rest using AES-256-GCM. Nonces and authentication tags are appended dynamically to secure details.
 
 ---
@@ -237,47 +236,62 @@ sequenceDiagram
 
 All routes are prefixed with `/api/`. Endpoints are protected via JWT authorization headers (`Authorization: Bearer <token>`) unless marked as public.
 
-### Authentication Endpoint (`/api/auth`)
+### Authentication Endpoint (`/api/v1/auth`)
 
 | Method | Route | Description | Authentication |
 | :--- | :--- | :--- | :--- |
 | **POST** | `auth/register` | Registers a new user and generates HD wallets. | Public |
 | **POST** | `auth/activate` | Activates account using the activation OTP code. | Public |
-| **POST** | `auth/login` | Validates credentials and returns JWT Access & Refresh tokens. | Public |
+| **POST** | `auth/login` | Validates credentials and returns JWT Access & Refresh tokens (or requests 2FA if enabled). | Public |
+| **POST** | `auth/login/verify-2fa` | Completes a password login gated by TOTP 2FA. | Public |
+| **POST** | `auth/google` | Validates Google identity token, links user, and issues JWT tokens. | Public |
 | **POST** | `auth/forgot-password` | Requests a password reset OTP code. | Public |
 | **POST** | `auth/reset-password` | Resets password using the recovery OTP code. | Public |
 | **POST** | `auth/refresh` | Refreshes expired access tokens using a valid refresh token. | Public |
-| **POST** | `auth/logout` | Revokes the refresh session and **blacklists the current access token** (by `jti`) so it stops working immediately. | Authorized |
+| **POST** | `auth/logout` | Revokes the refresh session and blacklists the current access token (by `jti`) so it stops working immediately. | Authorized |
+| **POST** | `auth/2fa/enable` | Generates a TOTP secret and returns URI for QR codes. | Authorized |
+| **POST** | `auth/2fa/verify` | Confirms enrollment and activates 2FA for the user. | Authorized |
+| **POST** | `auth/2fa/disable` | Validates code and deactivates 2FA. | Authorized |
 
-### Wallet Endpoints (`/api/wallet`)
+### Wallet Endpoints (`/api/v1/wallet`)
 
 | Method | Route | Description | Authentication |
 | :--- | :--- | :--- | :--- |
 | **GET** | `wallet` | Retrieves all derived wallets (BTC, EVM, SOL) for the user. | Authorized |
 | **GET** | `wallet/balance` | Fetches live network balances + live USD prices (CoinGecko oracle). | Authorized |
-| **GET** | `wallet/transactions` | Returns the user's crypto transaction history (paginated: `?page=&pageSize=`, newest-first). | Authorized |
+| **GET** | `wallet/prices` | Exposes live token price feeds from the CoinGecko price oracle. | Authorized |
+| **GET** | `wallet/transactions` | Returns the user's crypto transaction history (paginated, newest-first). | Authorized |
 | **POST** | `wallet/send/request-otp` | Issues the one-time code (email/SMS) required to confirm a transfer. | Authorized |
 | **POST** | `wallet/send` | Signs and broadcasts a transaction to the network. | Authorized |
 | **POST** | `wallet/ret/register` | Receiver publishes its current rotating Entry Token (safetix RET). | Authorized |
 | **POST** | `wallet/ret/resolve` | Sender resolves a scanned RET to the recipient's address (single-use). | Authorized |
+| **POST** | `wallet/mnemonic/request-otp` | Issues the OTP code required before exporting the recovery mnemonic. | Authorized |
+| **POST** | `wallet/mnemonic/export` | Decrypts and exports the user's real BIP39 recovery phrase (gated by password + OTP). | Authorized |
 
-### Remittance Endpoints (`/api/remittance`)
+### DeFi Endpoints (`/api/v1/defi`)
+
+| Method | Route | Description | Authentication |
+| :--- | :--- | :--- | :--- |
+| **GET** | `defi/yields` | Retrieves real-time top pools and APYs from DeFiLlama. | Authorized |
+
+### Remittance Endpoints (`/api/v1/remittance`)
 
 | Method | Route | Description | Authentication |
 | :--- | :--- | :--- | :--- |
 | **POST** | `remittance/send` | Triggers a MonCash remittance to a Haitian phone number. | Authorized |
-| **GET** | `remittance/history` | Fetches user's historical remittance transfers (paginated: `?page=&pageSize=`, newest-first). | Authorized |
-| **POST** | `remittance/webhook/moncash` | Public callback to update transaction state. | Public |
+| **GET** | `remittance/history` | Fetches user's historical remittance transfers (paginated, newest-first). | Authorized |
+| **POST** | `remittance/webhook/moncash` | Public callback to resolve/settle remittance status from MonCash. | Public |
 
-### KYC Endpoints (`/api/kyc`)
+### KYC Endpoints (`/api/v1/kyc`)
 
 | Method | Route | Description | Authentication |
 | :--- | :--- | :--- | :--- |
 | **GET** | `kyc/status` | Retrieves current KYC verification status. | Authorized |
+| **GET** | `kyc/token` | Generates a session token for launching Sumsub SDK. | Authorized |
 | **POST** | `kyc/submit` | Submits verification payload. Sets status to PENDING. | Authorized |
-| **POST** | `kyc/webhook` | Provider webhook endpoint. Updates user status. | Public |
+| **POST** | `kyc/webhook` | Provider webhook endpoint. Updates user status (APPROVED/REJECTED). | Public |
 
-### Card Endpoints (`/api/cards`)
+### Card Endpoints (`/api/v1/cards`)
 
 | Method | Route | Description | Authentication |
 | :--- | :--- | :--- | :--- |
@@ -285,13 +299,13 @@ All routes are prefixed with `/api/`. Endpoints are protected via JWT authorizat
 | **POST** | `cards` | Saves credit card details encrypted at rest using AES-GCM. | Authorized |
 | **DELETE** | `cards/{cardId}` | Deletes card from system. | Authorized |
 
-### PayPal Endpoints (`/api/paypal`)
+### PayPal Endpoints (`/api/v1/paypal`)
 
 | Method | Route | Description | Authentication |
 | :--- | :--- | :--- | :--- |
 | **POST** | `paypal/create-order` | Generates a checkout order and returns the approval URL. | Authorized |
-| **POST** | `paypal/capture-order` | Captures order funds once approved; credits the balance (idempotent). Returns a restart hint on `INSTRUMENT_DECLINED`. | Authorized |
-| **POST** | `paypal/webhook` | Certificate-verified webhook; **credits** on completed capture and **debits** on refund/reversal (idempotent). | Public |
+| **POST** | `paypal/capture-order` | Captures order funds once approved; credits the balance (idempotent). | Authorized |
+| **POST** | `paypal/webhook` | Certificate-verified webhook; credits on completed capture and debits on refund/reversal. | Public |
 
 ---
 
