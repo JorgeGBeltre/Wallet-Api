@@ -103,6 +103,7 @@ public static class DependencyInjection
         services.AddSingleton<IWebhookSignatureValidator, WebhookSignatureValidator>();
         services.AddScoped<IKeyVaultService, KeyVaultService>();
         services.AddScoped<IOtpService, OtpService>();
+        services.AddSingleton<ITotpService, TotpService>();
         services.AddScoped<ITokenService, TokenService>();
         services.AddScoped<IGoogleTokenValidator, GoogleTokenValidator>();
 

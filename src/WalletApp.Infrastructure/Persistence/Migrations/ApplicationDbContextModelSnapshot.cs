@@ -1216,6 +1216,14 @@ namespace WalletApp.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(20)")
                         .HasColumnName("phone");
 
+                    b.Property<bool>("TotpEnabled")
+                        .HasColumnType("boolean")
+                        .HasColumnName("totp_enabled");
+
+                    b.Property<string>("TotpSecret")
+                        .HasColumnType("text")
+                        .HasColumnName("totp_secret");
+
                     b.Property<DateTime?>("UpdatedAt")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("timestamp with time zone")
@@ -1255,7 +1263,8 @@ namespace WalletApp.Infrastructure.Persistence.Migrations
                             KycStatus = "APPROVED",
                             PasswordHash = "$argon2id$v=19$m=65536,t=3,p=1$c29tZXNhbHQ$RGF1Y2g4NXBhc3N3b3JkMTIzNDU2Nzg5MA",
                             PasswordSalt = new byte[] { 10, 11, 12, 13, 14 },
-                            Phone = "+18095550000"
+                            Phone = "+18095550000",
+                            TotpEnabled = false
                         });
                 });
 

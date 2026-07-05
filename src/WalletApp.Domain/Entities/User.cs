@@ -21,6 +21,8 @@ namespace WalletApp.Domain.Entities
         public DateTime? LockedUntil { get; set; }
         public DateTime? LastLoginAt { get; set; }
         public string? LastLoginIp { get; set; }
+        public string? TotpSecret { get; set; }
+        public bool TotpEnabled { get; set; } = false;
 
         // Navigation properties
         public virtual ICollection<Wallet> Wallets { get; set; } = new List<Wallet>();

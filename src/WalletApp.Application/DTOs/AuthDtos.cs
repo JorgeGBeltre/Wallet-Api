@@ -26,4 +26,10 @@ namespace WalletApp.Application.DTOs
         Guid? UserId = null,
         string? KycStatus = null
     );
+
+    /// <summary>Returned when a user starts 2FA enrollment — the secret and QR-code URI to show once.</summary>
+    public record TwoFactorSetupResponse(string Secret, string OtpauthUri);
+
+    /// <summary>Generic acknowledgement for 2FA verify/disable actions.</summary>
+    public record TwoFactorStatusResponse(bool TotpEnabled);
 }

@@ -13,6 +13,9 @@ using WalletApp.Application.Auth.Commands.Logout;
 using WalletApp.Application.Auth.Commands.RefreshToken;
 using WalletApp.Application.Auth.Commands.Register;
 using WalletApp.Application.Auth.Commands.ResetPassword;
+using WalletApp.Application.Auth.Commands.TwoFactor.Disable;
+using WalletApp.Application.Auth.Commands.TwoFactor.Enable;
+using WalletApp.Application.Auth.Commands.TwoFactor.Verify;
 using WalletApp.Application.DTOs;
 
 namespace WalletApp.API.Controllers;
@@ -100,7 +103,42 @@ public sealed class AuthController : ControllerBase
 
         return result.IsSuccess ? Ok(new { Message = "Logged out successfully." }) : BadRequest(result.Error);
     }
+
+    private Guid CurrentUserId => Guid.Parse(User.FindFirstValue("sub")!);
+
+    /// <summary>
+    /// Starts TOTP 2FA enrollment: generates a new secret and returns it (plus an
+    /// otpauth:// URI for QR-code rendering). 2FA is NOT active until confirmed via <c>/2fa/verify</c>.
+    /// </summary>
+    [HttpPost("2fa/enable")]
+    [Authorize]
+    public async Task<IActionResult> Enable2fa(CancellationToken ct)
+    {
+        var result = await _sender.Send(new Enable2faCommand(CurrentUserId), ct);
+        return result.IsSuccess ? Ok(result.Value) : BadRequest(result.Error);
+    }
+
+    /// <summary>Confirms 2FA enrollment with a code from the authenticator app; activates 2FA on success.</summary>
+    [HttpPost("2fa/verify")]
+    [Authorize]
+    public async Task<IActionResult> Verify2fa([FromBody] TwoFactorCodeRequest request, CancellationToken ct)
+    {
+        var result = await _sender.Send(new Verify2faCommand(CurrentUserId, request.Code), ct);
+        return result.IsSuccess ? Ok(result.Value) : BadRequest(result.Error);
+    }
+
+    /// <summary>Disables 2FA after validating a current authenticator code, clearing the stored secret.</summary>
+    [HttpPost("2fa/disable")]
+    [Authorize]
+    public async Task<IActionResult> Disable2fa([FromBody] TwoFactorCodeRequest request, CancellationToken ct)
+    {
+        var result = await _sender.Send(new Disable2faCommand(CurrentUserId, request.Code), ct);
+        return result.IsSuccess ? Ok(result.Value) : BadRequest(result.Error);
+    }
 }
 
 /// <summary>Simple DTO for the login endpoint — IP is injected server-side.</summary>
 public sealed record LoginRequest(string Email, string Password);
+
+/// <summary>Body for the 2FA verify/disable endpoints.</summary>
+public sealed record TwoFactorCodeRequest(string Code);
