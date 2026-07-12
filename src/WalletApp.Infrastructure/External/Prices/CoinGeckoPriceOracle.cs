@@ -38,24 +38,30 @@ namespace WalletApp.Infrastructure.External.Prices
                 ["USDC"] = 1.00m,
             };
 
+        private const string CacheKey = "PriceOracle:UsdPrices";
         private static readonly SemaphoreSlim Gate = new(1, 1);
-        private static IReadOnlyDictionary<string, decimal>? _cache;
-        private static DateTime _cacheTimeUtc;
 
         private readonly HttpClient _httpClient;
+        private readonly ICacheService _cacheService;
 
-        public CoinGeckoPriceOracle(HttpClient httpClient) => _httpClient = httpClient;
+        public CoinGeckoPriceOracle(HttpClient httpClient, ICacheService cacheService)
+        {
+            _httpClient = httpClient;
+            _cacheService = cacheService;
+        }
 
         public async Task<IReadOnlyDictionary<string, decimal>> GetUsdPricesAsync(CancellationToken ct = default)
         {
-            if (_cache is not null && DateTime.UtcNow - _cacheTimeUtc < CacheTtl)
-                return _cache;
+            var cached = await _cacheService.GetAsync<Dictionary<string, decimal>>(CacheKey, ct);
+            if (cached is not null)
+                return cached;
 
             await Gate.WaitAsync(ct);
             try
             {
-                if (_cache is not null && DateTime.UtcNow - _cacheTimeUtc < CacheTtl)
-                    return _cache;
+                cached = await _cacheService.GetAsync<Dictionary<string, decimal>>(CacheKey, ct);
+                if (cached is not null)
+                    return cached;
 
                 var ids = string.Join(",", SymbolToId.Values);
                 var payload = await _httpClient.GetFromJsonAsync<Dictionary<string, Dictionary<string, decimal>>>(
@@ -70,14 +76,13 @@ namespace WalletApp.Infrastructure.External.Prices
                         prices[symbol] = fb;
                 }
 
-                _cache = prices;
-                _cacheTimeUtc = DateTime.UtcNow;
+                await _cacheService.SetAsync(CacheKey, prices, CacheTtl, ct);
                 return prices;
             }
             catch
             {
-                // Network/parse failure: serve the last good snapshot, or defaults.
-                return _cache ?? Fallback;
+                // Network/parse failure: serve the fallback prices.
+                return Fallback;
             }
             finally
             {

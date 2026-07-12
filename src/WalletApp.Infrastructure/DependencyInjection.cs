@@ -14,6 +14,8 @@ using WalletApp.Infrastructure.External.Notifications;
 using WalletApp.Infrastructure.External.PayPal;
 using WalletApp.Infrastructure.External.Prices;
 using WalletApp.Infrastructure.External.Yields;
+using WalletApp.Infrastructure.Caching;
+using WalletApp.Infrastructure.External.Stripe;
 using WalletApp.Infrastructure.Redis;
 using WalletApp.Infrastructure.Security;
 using WalletApp.Infrastructure.Security.Services;
@@ -72,11 +74,13 @@ public static class DependencyInjection
             services.AddSingleton<IConnectionMultiplexer>(ConnectionMultiplexer.Connect(redisConfig));
             services.AddScoped<IRetRegistry, RedisRetRegistry>();
             services.AddSingleton<ITokenBlacklist, RedisTokenBlacklist>();
+            services.AddSingleton<ICacheService, RedisCacheService>();
         }
         else
         {
             services.AddSingleton<IRetRegistry, InMemoryRetRegistry>();
             services.AddSingleton<ITokenBlacklist, InMemoryTokenBlacklist>();
+            services.AddSingleton<ICacheService, InMemoryCacheService>();
         }
 
         // Transactional Outbox dispatcher
@@ -156,6 +160,9 @@ public static class DependencyInjection
         services.Configure<KycOptions>(configuration.GetSection(KycOptions.SectionName));
         services.AddHttpClient<IKycProviderClient, SumsubKycProviderClient>()
             .AddStandardResilienceHandler();
+
+        // ─── Stripe Payment Integration ─────────────────────────────────────────
+        services.AddScoped<IStripeService, StripeService>();
 
         return services;
     }

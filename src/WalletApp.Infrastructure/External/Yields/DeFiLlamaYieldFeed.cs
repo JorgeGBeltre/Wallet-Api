@@ -41,41 +41,42 @@ namespace WalletApp.Infrastructure.External.Yields
         private const int TopN = 6;
         private const string TargetChain = "Ethereum";
 
+        private const string CacheKey = "YieldFeed:TopYields";
         private static readonly SemaphoreSlim Gate = new(1, 1);
-        private static IReadOnlyList<YieldPool>? _cache;
-        private static DateTime _cacheTimeUtc;
 
         private readonly HttpClient _httpClient;
+        private readonly ICacheService _cacheService;
         private readonly ILogger<DeFiLlamaYieldFeed> _logger;
 
-        public DeFiLlamaYieldFeed(HttpClient httpClient, ILogger<DeFiLlamaYieldFeed> logger)
+        public DeFiLlamaYieldFeed(HttpClient httpClient, ICacheService cacheService, ILogger<DeFiLlamaYieldFeed> logger)
         {
             _httpClient = httpClient;
+            _cacheService = cacheService;
             _logger = logger;
         }
 
         public async Task<IReadOnlyList<YieldPool>> GetTopYieldsAsync(CancellationToken ct = default)
         {
-            if (_cache is not null && DateTime.UtcNow - _cacheTimeUtc < CacheTtl)
-                return _cache;
+            var cached = await _cacheService.GetAsync<List<YieldPool>>(CacheKey, ct);
+            if (cached is not null)
+                return cached;
 
             await Gate.WaitAsync(ct);
             try
             {
-                if (_cache is not null && DateTime.UtcNow - _cacheTimeUtc < CacheTtl)
-                    return _cache;
+                cached = await _cacheService.GetAsync<List<YieldPool>>(CacheKey, ct);
+                if (cached is not null)
+                    return cached;
 
                 var pools = await FetchAndCurateAsync(ct);
-                _cache = pools;
-                _cacheTimeUtc = DateTime.UtcNow;
+                await _cacheService.SetAsync(CacheKey, pools, CacheTtl, ct);
                 return pools;
             }
             catch (Exception ex)
             {
                 _logger.LogWarning(ex, "DeFiLlama yield feed failed; returning empty yields list.");
-                // Never fabricate APYs — serve the last good snapshot if we have
-                // one, otherwise an empty list.
-                return _cache ?? Array.Empty<YieldPool>();
+                // Return empty list if there's no cache or the API failed
+                return Array.Empty<YieldPool>();
             }
             finally
             {
