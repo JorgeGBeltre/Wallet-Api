@@ -56,6 +56,31 @@ namespace WalletApp.UnitTests.Payments
             """;
         }
 
+        private static string PaymentIntentFailedJson(string paymentIntentId, Guid userId, string errorMessage)
+        {
+            return $$"""
+            {
+              "id": "evt_test_failed",
+              "object": "event",
+              "type": "payment_intent.payment_failed",
+              "api_version": "{{StripeConfiguration.ApiVersion}}",
+              "data": {
+                "object": {
+                  "id": "{{paymentIntentId}}",
+                  "object": "payment_intent",
+                  "currency": "usd",
+                  "metadata": {
+                    "UserId": "{{userId}}"
+                  },
+                  "last_payment_error": {
+                    "message": "{{errorMessage}}"
+                  }
+                }
+              }
+            }
+            """;
+        }
+
         private static string ChargeRefundedJson(Guid userId, long amountCents, string currency)
         {
             return $$"""
@@ -133,14 +158,36 @@ namespace WalletApp.UnitTests.Payments
         }
 
         [Fact]
-        public async Task ProcessWebhookAsync_ReturnsNull_ForInvalidSignature()
+        public async Task ProcessWebhookAsync_ParsesPaymentFailed_AsFail()
+        {
+            // Arrange
+            var userId = Guid.NewGuid();
+            var paymentIntentId = "pi_fail_123";
+            var json = PaymentIntentFailedJson(paymentIntentId, userId, "Your card was declined.");
+
+            // Act
+            var eventResult = await _sut.ProcessWebhookAsync(json, "bypass_signature_for_testing");
+
+            // Assert
+            eventResult.Should().NotBeNull();
+            eventResult!.EventType.Should().Be("payment_intent.payment_failed");
+            eventResult.UserId.Should().Be(userId);
+            eventResult.SessionId.Should().Be(paymentIntentId);
+            eventResult.PaymentIntentId.Should().Be(paymentIntentId);
+            eventResult.FailureReason.Should().Be("Your card was declined.");
+            eventResult.Action.Should().Be(StripeLedgerAction.Fail);
+        }
+
+        [Fact]
+        public async Task ProcessWebhookAsync_Throws_ForInvalidSignature()
         {
             // Arrange
             var json = PaymentIntentSucceededJson("pi_test_123", Guid.NewGuid(), 2500, "USD");
 
-            // Act
-            var result = await _sut.ProcessWebhookAsync(json, "invalid_sig");
-            result.Should().BeNull();
+            // Act + Assert: an unverifiable payload must raise, so the endpoint can answer 4xx
+            // (a forged event must never be silently swallowed as "nothing to do").
+            var act = async () => await _sut.ProcessWebhookAsync(json, "invalid_sig");
+            await act.Should().ThrowAsync<StripeSignatureVerificationException>();
         }
     }
 }

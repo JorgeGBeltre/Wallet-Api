@@ -61,42 +61,55 @@ namespace WalletApp.API.Controllers
         [AllowAnonymous]
         public async Task<IActionResult> StripeWebhook()
         {
+            var rawBody = await Request.ReadRawBodyAsync();
+            var stripeSignature = Request.Headers["Stripe-Signature"].ToString();
+
+            if (string.IsNullOrEmpty(stripeSignature))
+                return BadRequest(new { Message = "Missing Stripe-Signature header" });
+
+            StripeWebhookEventResponse? evResult;
             try
             {
-                var rawBody = await Request.ReadRawBodyAsync();
-                var stripeSignature = Request.Headers["Stripe-Signature"].ToString();
+                evResult = await _stripeService.ProcessWebhookAsync(rawBody, stripeSignature);
+            }
+            catch (StripeSignatureVerificationException)
+            {
+                // Reject unverified payloads with a 4xx so the failure surfaces in Stripe's dashboard.
+                return BadRequest(new { Message = "Signature verification failed" });
+            }
 
-                if (string.IsNullOrEmpty(stripeSignature))
-                    return BadRequest(new { Message = "Missing Stripe-Signature header" });
+            // Verified event we don't act on (e.g. payment_intent.created) — ack so Stripe stops retrying.
+            if (evResult is null)
+                return Ok();
 
-                var evResult = await _stripeService.ProcessWebhookAsync(rawBody, stripeSignature);
-                if (evResult is null)
-                    return BadRequest(new { Message = "Invalid event or signature verification failed" });
-
-                if (evResult.Action == StripeLedgerAction.Credit)
-                {
-                    // Credit user's balance. Idempotent based on the unique transaction/reference ID
+            switch (evResult.Action)
+            {
+                case StripeLedgerAction.Credit:
+                    // Credit user's balance. Idempotent based on the unique transaction/reference ID.
                     await _ledgerService.CreditAsync(
                         evResult.UserId, evResult.Currency, evResult.Amount,
                         "STRIPE_TOPUP", evResult.Reference, "Stripe top-up");
 
-                    // Complete the payment tracking record
+                    // Complete the payment tracking record.
                     await _paymentService.RecordCaptureCompletedAsync(evResult.SessionId, evResult.Reference);
-                }
-                else if (evResult.Action == StripeLedgerAction.Debit)
-                {
-                    // Debit user's balance on refund/reversal
+                    break;
+
+                case StripeLedgerAction.Debit:
+                    // Debit user's balance on refund/reversal.
                     await _ledgerService.DebitAsync(
                         evResult.UserId, evResult.Currency, evResult.Amount,
                         "STRIPE_REFUND", evResult.Reference, "Stripe refund");
-                }
+                    break;
 
-                return Ok();
+                case StripeLedgerAction.Fail:
+                    // Mark the tracked order failed so it doesn't sit in "Created" forever.
+                    await _paymentService.RecordCaptureFailedAsync(evResult.SessionId, evResult.FailureReason);
+                    break;
             }
-            catch (Exception ex)
-            {
-                return BadRequest(new { Message = ex.Message });
-            }
+
+            // A genuine processing error (e.g. DB down) propagates and yields a 5xx, which is
+            // correct: Stripe will retry the delivery until it succeeds.
+            return Ok();
         }
     }
 }

@@ -177,6 +177,9 @@ try
         .AddCheck<WalletApp.API.HealthChecks.MonCashHealthCheck>(
             "moncash",
             tags: ["external", "payments"])
+        .AddCheck<WalletApp.API.HealthChecks.StripeHealthCheck>(
+            "stripe",
+            tags: ["external", "payments"])
         // Informational: probes the Ethereum RPC. Degraded (not Unhealthy) when unconfigured/
         // unreachable, and NOT tagged "ready", so a keyless/degraded ETH never fails readiness.
         .AddCheck<WalletApp.API.HealthChecks.EthereumRpcHealthCheck>(

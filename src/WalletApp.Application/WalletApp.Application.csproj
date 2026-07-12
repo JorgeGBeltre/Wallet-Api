@@ -9,12 +9,12 @@
 
   <ItemGroup>
     <PackageReference Include="ADRaffy.ENSNormalize" Version="0.3.1" />
-    <PackageReference Include="Azure.Core" Version="1.59.0" />
+    <PackageReference Include="Azure.Core" Version="1.60.0" />
     <PackageReference Include="BouncyCastle.Cryptography" Version="2.6.2" />
     <PackageReference Include="FluentAssertions" Version="8.10.0" />
     <PackageReference Include="FluentValidation" Version="12.1.1" />
     <PackageReference Include="FluentValidation.DependencyInjectionExtensions" Version="12.1.1" />
-    <PackageReference Include="MediatR" Version="14.1.0" />
+    <PackageReference Include="MediatR" Version="14.2.0" />
     <PackageReference Include="NBitcoin" Version="10.0.7" />
     <PackageReference Include="Nethereum.Web3" Version="6.1.0" />
     <PackageReference Include="BCrypt.Net-Next" Version="4.2.0" />
