@@ -1,13 +1,14 @@
 <Solution>
-  <Folder Name="/src/">
-    <Project Path="src/WalletApp.API/WalletApp.API.csproj" />
-    <Project Path="src/WalletApp.Application/WalletApp.Application.csproj" />
-    <Project Path="src/WalletApp.Domain/WalletApp.Domain.csproj" />
-    <Project Path="src/WalletApp.Infrastructure/WalletApp.Infrastructure.csproj" />
-    <Project Path="src/WalletApp.Shared/WalletApp.Shared.csproj" />
+  <Folder Name="/WalletApp/">
+    <Project Path="WalletApp.API/WalletApp.API.csproj" />
+    <Project Path="WalletApp.Application/WalletApp.Application.csproj" />
+    <Project Path="WalletApp.Domain/WalletApp.Domain.csproj" />
+    <Project Path="WalletApp.Infrastructure/WalletApp.Infrastructure.csproj" />
+    <Project Path="WalletApp.Shared/WalletApp.Shared.csproj" />
   </Folder>
-  <Folder Name="/tests/">
-    <Project Path="tests/WalletApp.UnitTests/WalletApp.UnitTests.csproj" />
-    <Project Path="tests/WalletApp.IntegrationTests/WalletApp.IntegrationTests.csproj" />
+  <Folder Name="/WalletAppTests/">
+    <Project Path="WalletApp.Test/WalletApp.UnitTests/WalletApp.UnitTests.csproj" />
+    <Project Path="WalletApp.Test/WalletApp.IntegrationTests/WalletApp.IntegrationTests.csproj" />
   </Folder>
 </Solution>
+
