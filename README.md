@@ -500,28 +500,28 @@ The `paypal`/`moncash` checks are deliberately **configuration** checks (Degrade
 
 ## Testing Suite
 
-The project has robust unit and integration testing pipelines located in the `tests/` directory:
+The project has robust unit and integration testing pipelines located in the `WalletApp.Test/` directory:
 
 ```bash
 # Execute the entire test suite
 dotnet test
 
 # Execute Unit Tests specifically
-dotnet test tests/WalletApp.UnitTests
+dotnet test WalletApp.Test/WalletApp.UnitTests
 
 # Execute Integration Tests specifically
-dotnet test tests/WalletApp.IntegrationTests
+dotnet test WalletApp.Test/WalletApp.IntegrationTests
 ```
 
 ### Unit Testing
 
-- **Project**: [WalletApp.UnitTests](file:///c:/Users/Jorge/Desktop/Wallet-App/WalletApp_API/tests/WalletApp.UnitTests)
+- **Project**: [WalletApp.UnitTests](file:///c:/Users/Jorge/Desktop/Wallet-App/WalletApp_API/WalletApp.Test/WalletApp.UnitTests)
 - **Frameworks**: `xUnit`, `Moq`, `FluentAssertions`
 - **Focus**: Validates command handlers, validators (`RegisterUserCommandValidator`), domain entities, and core application services without database constraints.
 
 ### Integration Testing with Testcontainers
 
-- **Project**: [WalletApp.IntegrationTests](file:///c:/Users/Jorge/Desktop/Wallet-App/WalletApp_API/tests/WalletApp.IntegrationTests)
+- **Project**: [WalletApp.IntegrationTests](file:///c:/Users/Jorge/Desktop/Wallet-App/WalletApp_API/WalletApp.Test/WalletApp.IntegrationTests)
 - **Frameworks**: `xUnit`, `Microsoft.AspNetCore.Mvc.Testing`, `Testcontainers`
 - **Focus**: Exercises full API controller routes (`AuthControllerTests`) using an in-memory `WebApplicationFactory`. Spin-up dependencies inside clean dockerized PostgreSQL instances using **Testcontainers** during execution.
 
