@@ -95,7 +95,7 @@ jobs:
 
       # Testcontainers spins up a throwaway PostgreSQL; Docker is preinstalled on ubuntu runners.
       - name: Run Integration Tests
-        run: dotnet test tests/WalletApp.IntegrationTests/WalletApp.IntegrationTests.csproj --configuration Release --verbosity normal
+        run: dotnet test WalletApp.Test/WalletApp.IntegrationTests/WalletApp.IntegrationTests.csproj --configuration Release --verbosity normal
 
   merge-to-main:
     name: Auto-merge to main
