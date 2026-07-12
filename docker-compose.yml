@@ -33,7 +33,7 @@ services:
     image: walletapp_api:latest
     container_name: walletapp_api
     build:
-      context: ./src
+      context: .
       dockerfile: WalletApp.API/Dockerfile
     restart: always
     ports:
