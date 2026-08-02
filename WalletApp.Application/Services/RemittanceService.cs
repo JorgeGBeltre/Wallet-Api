@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Configuration;
 using WalletApp.Application.DTOs;
 using WalletApp.Application.Interfaces;
 using WalletApp.Domain.Entities;
@@ -12,6 +13,7 @@ public class RemittanceService : IRemittanceService
     private readonly ITransactionRepository _transactionRepository;
     private readonly IOtpService _otpService;
     private readonly IMonCashClient _monCashClient;
+    private readonly IConfiguration _config;
     private readonly IUnitOfWork _unitOfWork;
 
     public RemittanceService(
@@ -19,20 +21,29 @@ public class RemittanceService : IRemittanceService
         ITransactionRepository transactionRepository,
         IOtpService otpService,
         IMonCashClient monCashClient,
+        IConfiguration config,
         IUnitOfWork unitOfWork)
     {
         _walletRepository = walletRepository;
         _transactionRepository = transactionRepository;
         _otpService = otpService;
         _monCashClient = monCashClient;
+        _config = config;
         _unitOfWork = unitOfWork;
     }
 
-    public Task<RemittanceRateResponse> GetExchangeRateAsync() =>
-        Task.FromResult(new RemittanceRateResponse(
-            UsdToHtgRate: 132.45m,
-            FeePercentage: 1.50m,
-            FixedFeeUsd: 1.00m));
+    public Task<RemittanceRateResponse> GetExchangeRateAsync()
+    {
+        // Dynamic exchange rate: configurable per environment via appsettings / secret manager / provider
+        var htgRate = _config.GetValue<decimal?>("Remittance:HtgRate") ?? 132.45m;
+        var feePercentage = _config.GetValue<decimal?>("Remittance:FeePercentage") ?? 1.50m;
+        var fixedFeeUsd = _config.GetValue<decimal?>("Remittance:FixedFeeUsd") ?? 1.00m;
+
+        return Task.FromResult(new RemittanceRateResponse(
+            UsdToHtgRate: htgRate,
+            FeePercentage: feePercentage,
+            FixedFeeUsd: fixedFeeUsd));
+    }
 
     public async Task<RemittanceResponse> SendRemittanceAsync(Guid userId, RemittanceRequest request)
     {

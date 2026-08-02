@@ -10,6 +10,7 @@ using WalletApp.Application.Wallets.Commands.RequestMnemonicOtp;
 using WalletApp.Application.Wallets.Commands.RequestTransactionOtp;
 using WalletApp.Application.Wallets.Commands.ResolveRet;
 using WalletApp.Application.Wallets.Commands.SendCrypto;
+using WalletApp.Application.Wallets.Commands.SwapCrypto;
 using WalletApp.Application.Wallets.Queries.GetBalance;
 using WalletApp.Application.Wallets.Queries.GetPrices;
 using WalletApp.Application.Wallets.Queries.GetTransactions;
@@ -79,6 +80,18 @@ public sealed class WalletController : ControllerBase
             request.ToAddress,
             request.Amount,
             request.OtpCode), ct);
+        return result.IsSuccess ? Ok(result.Value) : BadRequest(result.Error);
+    }
+
+    [HttpPost("swap")]
+    [EnableRateLimiting("auth")]
+    public async Task<IActionResult> SwapCrypto([FromBody] SwapRequest request, CancellationToken ct)
+    {
+        var result = await _sender.Send(new SwapCryptoCommand(
+            CurrentUserId,
+            request.FromSymbol,
+            request.ToSymbol,
+            request.Amount), ct);
         return result.IsSuccess ? Ok(result.Value) : BadRequest(result.Error);
     }
 

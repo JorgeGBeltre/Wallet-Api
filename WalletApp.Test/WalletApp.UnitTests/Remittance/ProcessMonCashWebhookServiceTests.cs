@@ -17,6 +17,7 @@ public sealed class ProcessMonCashWebhookServiceTests
     private readonly Mock<ITransactionRepository> _transactionRepository = new();
     private readonly Mock<IOtpService> _otpService = new();
     private readonly Mock<IMonCashClient> _monCashClient = new();
+    private readonly Mock<Microsoft.Extensions.Configuration.IConfiguration> _config = new();
     private readonly Mock<IUnitOfWork> _unitOfWork = new();
     private readonly RemittanceService _sut;
 
@@ -27,6 +28,7 @@ public sealed class ProcessMonCashWebhookServiceTests
             _transactionRepository.Object,
             _otpService.Object,
             _monCashClient.Object,
+            _config.Object,
             _unitOfWork.Object);
     }
 
