@@ -5,6 +5,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Testcontainers.PostgreSql;
 using WalletApp.Application.Interfaces;
+using WalletApp.Infrastructure.Caching;
 using WalletApp.Infrastructure.Data;
 using WalletApp.Infrastructure.Redis;
 using Xunit;
@@ -53,6 +54,8 @@ public class CustomWebApplicationFactory : WebApplicationFactory<Program>, IAsyn
             services.AddSingleton<ITokenBlacklist, InMemoryTokenBlacklist>();
             services.RemoveAll<IRetRegistry>();
             services.AddSingleton<IRetRegistry, InMemoryRetRegistry>();
+            services.RemoveAll<ICacheService>();
+            services.AddSingleton<ICacheService, InMemoryCacheService>();
         });
     }
 
