@@ -18,17 +18,25 @@ public sealed class ProcessMonCashWebhookServiceTests
     private readonly Mock<IOtpService> _otpService = new();
     private readonly Mock<IMonCashClient> _monCashClient = new();
     private readonly Mock<Microsoft.Extensions.Configuration.IConfiguration> _config = new();
+    private readonly Mock<IAmlService> _amlService = new();
+    private readonly Mock<IAuditLogRepository> _auditLogRepository = new();
     private readonly Mock<IUnitOfWork> _unitOfWork = new();
     private readonly RemittanceService _sut;
 
     public ProcessMonCashWebhookServiceTests()
     {
+        _amlService
+            .Setup(a => a.ValidateTransactionAsync(It.IsAny<Guid>(), It.IsAny<decimal>()))
+            .ReturnsAsync(WalletApp.Shared.Result.Success());
+
         _sut = new RemittanceService(
             _walletRepository.Object,
             _transactionRepository.Object,
             _otpService.Object,
             _monCashClient.Object,
             _config.Object,
+            _amlService.Object,
+            _auditLogRepository.Object,
             _unitOfWork.Object);
     }
 

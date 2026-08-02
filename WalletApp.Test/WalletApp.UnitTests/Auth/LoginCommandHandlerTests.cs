@@ -16,6 +16,7 @@ public sealed class LoginCommandHandlerTests
     private readonly Mock<ITokenService> _tokenServiceMock = new();
     private readonly Mock<IOtpService> _otpServiceMock = new();
     private readonly Mock<IOtpNotificationService> _otpNotificationMock = new();
+    private readonly Mock<IAuditLogRepository> _auditLogRepositoryMock = new();
     private readonly Mock<IUnitOfWork> _unitOfWorkMock = new();
 
     private LoginCommandHandler CreateHandler() => new(
@@ -25,6 +26,7 @@ public sealed class LoginCommandHandlerTests
         _tokenServiceMock.Object,
         _otpServiceMock.Object,
         _otpNotificationMock.Object,
+        _auditLogRepositoryMock.Object,
         _unitOfWorkMock.Object);
 
     private void SetupCommonMocks()

@@ -66,6 +66,7 @@ try
     builder.Services.AddScoped<ILedgerService, LedgerService>();
     builder.Services.AddScoped<IPaymentService, PaymentService>();
     builder.Services.AddScoped<IAdminService, AdminService>();
+    builder.Services.AddScoped<IAmlService, AmlService>();
 
     // ─── Controllers ──────────────────────────────────────────────────────────
     builder.Services.AddControllers(options =>

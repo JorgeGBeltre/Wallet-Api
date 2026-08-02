@@ -14,6 +14,8 @@ public class RemittanceService : IRemittanceService
     private readonly IOtpService _otpService;
     private readonly IMonCashClient _monCashClient;
     private readonly IConfiguration _config;
+    private readonly IAmlService _amlService;
+    private readonly IAuditLogRepository _auditLogRepository;
     private readonly IUnitOfWork _unitOfWork;
 
     public RemittanceService(
@@ -22,6 +24,8 @@ public class RemittanceService : IRemittanceService
         IOtpService otpService,
         IMonCashClient monCashClient,
         IConfiguration config,
+        IAmlService amlService,
+        IAuditLogRepository auditLogRepository,
         IUnitOfWork unitOfWork)
     {
         _walletRepository = walletRepository;
@@ -29,6 +33,8 @@ public class RemittanceService : IRemittanceService
         _otpService = otpService;
         _monCashClient = monCashClient;
         _config = config;
+        _amlService = amlService;
+        _auditLogRepository = auditLogRepository;
         _unitOfWork = unitOfWork;
     }
 
@@ -85,6 +91,13 @@ public class RemittanceService : IRemittanceService
 
     public async Task<SendRemittanceResponse> SendRemittanceToHaitiAsync(Guid userId, SendRemittanceRequest request)
     {
+        // 1. Validate AML limits and 24h velocity checks
+        var amlResult = await _amlService.ValidateTransactionAsync(userId, request.UsdcAmount);
+        if (amlResult.IsFailure)
+        {
+            return new SendRemittanceResponse(false, null, 0, 0, null, amlResult.Error.Description);
+        }
+
         bool isOtpValid = await _otpService.VerifyOtpAsync(userId, Domain.Enums.OtpPurpose.TransactionConfirm, request.OtpCode);
         if (!isOtpValid)
             return new SendRemittanceResponse(false, null, 0, 0, null, "Invalid or expired transaction OTP.");
@@ -125,6 +138,19 @@ public class RemittanceService : IRemittanceService
         dbTx.RaiseDomainEvent(TransactionCompletedDomainEvent.Create(dbTx.Id, userId, dbTx.Amount, dbTx.BlockchainNetwork, dbTx.BlockchainTxHash));
 
         await _transactionRepository.AddAsync(dbTx);
+
+        // 2. Audit log entry for remittance initialization
+        await _auditLogRepository.AddAsync(new AuditLog
+        {
+            UserId = userId,
+            Action = "REMITTANCE_SENT",
+            ResourceType = "Remittance",
+            ResourceId = monCashResult.Token,
+            Metadata = $"Remittance of ${request.UsdcAmount:F2} USDC ({htgAmount:F2} HTG) sent to {request.DestinationPhone}.",
+            Severity = "INFO",
+            CreatedAt = DateTime.UtcNow
+        });
+
         await _unitOfWork.SaveChangesAsync();
 
         return new SendRemittanceResponse(

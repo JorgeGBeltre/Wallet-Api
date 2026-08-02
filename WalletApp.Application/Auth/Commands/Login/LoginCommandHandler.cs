@@ -15,6 +15,7 @@ internal sealed class LoginCommandHandler : IRequestHandler<LoginCommand, Result
     private readonly ITokenService _tokenService;
     private readonly IOtpService _otpService;
     private readonly IOtpNotificationService _otpNotificationService;
+    private readonly IAuditLogRepository _auditLogRepository;
     private readonly IUnitOfWork _unitOfWork;
 
     public LoginCommandHandler(
@@ -24,6 +25,7 @@ internal sealed class LoginCommandHandler : IRequestHandler<LoginCommand, Result
         ITokenService tokenService,
         IOtpService otpService,
         IOtpNotificationService otpNotificationService,
+        IAuditLogRepository auditLogRepository,
         IUnitOfWork unitOfWork)
     {
         _userRepository = userRepository;
@@ -32,6 +34,7 @@ internal sealed class LoginCommandHandler : IRequestHandler<LoginCommand, Result
         _tokenService = tokenService;
         _otpService = otpService;
         _otpNotificationService = otpNotificationService;
+        _auditLogRepository = auditLogRepository;
         _unitOfWork = unitOfWork;
     }
 
@@ -94,6 +97,15 @@ internal sealed class LoginCommandHandler : IRequestHandler<LoginCommand, Result
         };
 
         await _sessionRepository.AddAsync(session);
+        await _auditLogRepository.AddAsync(new AuditLog
+        {
+            UserId = user.Id,
+            Action = "USER_LOGIN",
+            IpAddress = request.IpAddress,
+            Metadata = $"Successful login from IP: {request.IpAddress}",
+            Severity = "INFO",
+            CreatedAt = DateTime.UtcNow
+        });
         await _unitOfWork.SaveChangesAsync(cancellationToken);
 
         return new AuthResponse(true, accessToken, refreshToken, user.Email, user.FullName, null, user.Id, user.KycStatus);
