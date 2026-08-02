@@ -14,6 +14,7 @@ public sealed class VerifyLogin2faCommandHandlerTests
     private readonly Mock<IArgon2Service> _argon2ServiceMock = new();
     private readonly Mock<ITokenService> _tokenServiceMock = new();
     private readonly Mock<ITotpService> _totpServiceMock = new();
+    private readonly Mock<ICacheService> _cacheServiceMock = new();
     private readonly Mock<IUnitOfWork> _unitOfWorkMock = new();
 
     private VerifyLogin2faCommandHandler CreateHandler() => new(
@@ -22,6 +23,7 @@ public sealed class VerifyLogin2faCommandHandlerTests
         _argon2ServiceMock.Object,
         _tokenServiceMock.Object,
         _totpServiceMock.Object,
+        _cacheServiceMock.Object,
         _unitOfWorkMock.Object);
 
     private User CreateTwoFactorUser() => new()

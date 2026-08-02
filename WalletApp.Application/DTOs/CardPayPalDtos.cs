@@ -18,8 +18,8 @@ namespace WalletApp.Application.DTOs
     public class AddCardRequest
     {
         public string CardholderName { get; set; } = string.Empty;
-        public string CardNumber { get; set; } = string.Empty; // 16-digit full number, will be encrypted
-        public string Cvv { get; set; } = string.Empty;
+        public string CardToken { get; set; } = string.Empty; // Token/PaymentMethodId from processor (Stripe/PayPal)
+        public string Last4Digits { get; set; } = string.Empty; // Last 4 digits for display purposes
         public string ExpirationMonth { get; set; } = string.Empty; // "MM"
         public string ExpirationYear { get; set; } = string.Empty;  // "YYYY"
         public string CardType { get; set; } = "VISA";  // VISA, MASTERCARD, AMEX

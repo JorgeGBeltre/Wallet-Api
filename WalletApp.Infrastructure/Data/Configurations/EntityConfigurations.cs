@@ -128,7 +128,6 @@ public sealed class CardConfiguration : IEntityTypeConfiguration<Card>
 
         builder.Property(e => e.CardholderName).HasMaxLength(200).IsRequired();
         builder.Property(e => e.Last4Digits).HasMaxLength(4).IsRequired();
-        builder.Property(e => e.EncryptedCardNumber).IsRequired();
         builder.Property(e => e.CardToken).HasMaxLength(64).IsRequired();
         builder.HasIndex(e => e.CardToken).IsUnique();
         builder.Property(e => e.ExpirationMonth).HasMaxLength(2).IsRequired();

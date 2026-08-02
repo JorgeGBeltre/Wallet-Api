@@ -12,13 +12,11 @@ public class CardService : ICardService
 {
     private readonly ICardRepository _cardRepository;
     private readonly IUnitOfWork _unitOfWork;
-    private readonly string _encryptionKey;
 
-    public CardService(ICardRepository cardRepository, IUnitOfWork unitOfWork, IConfiguration config)
+    public CardService(ICardRepository cardRepository, IUnitOfWork unitOfWork)
     {
         _cardRepository = cardRepository;
         _unitOfWork = unitOfWork;
-        _encryptionKey = config["Encryption:CardKey"] ?? "DefaultDevKey32BytesLong12345678";
     }
 
     public async Task<CardDto> AddCardAsync(Guid userId, AddCardRequest request)
@@ -74,18 +72,23 @@ public class CardService : ICardService
 
     private async Task<Card> CreateCardEntityAsync(Guid userId, AddCardRequest request)
     {
-        var last4 = request.CardNumber.Length >= 4 ? request.CardNumber[^4..] : request.CardNumber;
+        var last4 = !string.IsNullOrWhiteSpace(request.Last4Digits) 
+            ? request.Last4Digits 
+            : (request.CardToken.Length >= 4 ? request.CardToken[^4..] : "0000");
+
+        var cardToken = !string.IsNullOrWhiteSpace(request.CardToken) 
+            ? request.CardToken 
+            : GenerateCardToken();
+
         var existingCards = await _cardRepository.GetByUserIdAsync(userId);
-        // PCI-DSS: the CVV (request.Cvv) is used transiently for the initial authorization
-        // only and is deliberately never encrypted nor persisted. A random card token is
-        // generated to reference the stored instrument.
+        // PCI-DSS: PAN and CVV are tokenized at the client/processor level.
+        // Only non-reversible CardToken and Last4Digits are persisted.
         return new Card
         {
             UserId = userId,
             CardholderName = request.CardholderName,
             Last4Digits = last4,
-            EncryptedCardNumber = EncryptAes(request.CardNumber),
-            CardToken = GenerateCardToken(),
+            CardToken = cardToken,
             ExpirationMonth = request.ExpirationMonth,
             ExpirationYear = request.ExpirationYear,
             CardType = request.CardType.ToUpperInvariant(),
@@ -119,16 +122,5 @@ public class CardService : ICardService
     {
         var bytes = RandomNumberGenerator.GetBytes(24);
         return "tok_" + Convert.ToHexString(bytes).ToLowerInvariant();
-    }
-
-    private string EncryptAes(string plainText)
-    {
-        using var aes = Aes.Create();
-        aes.Key = Encoding.UTF8.GetBytes(_encryptionKey.PadRight(32)[..32]);
-        aes.GenerateIV();
-        using var encryptor = aes.CreateEncryptor();
-        var bytes = Encoding.UTF8.GetBytes(plainText);
-        var encrypted = encryptor.TransformFinalBlock(bytes, 0, bytes.Length);
-        return Convert.ToBase64String(aes.IV) + ":" + Convert.ToBase64String(encrypted);
     }
 }

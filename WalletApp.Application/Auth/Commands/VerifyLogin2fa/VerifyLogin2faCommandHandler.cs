@@ -14,6 +14,7 @@ internal sealed class VerifyLogin2faCommandHandler : IRequestHandler<VerifyLogin
     private readonly IArgon2Service _argon2Service;
     private readonly ITokenService _tokenService;
     private readonly ITotpService _totpService;
+    private readonly ICacheService _cacheService;
     private readonly IUnitOfWork _unitOfWork;
 
     public VerifyLogin2faCommandHandler(
@@ -22,6 +23,7 @@ internal sealed class VerifyLogin2faCommandHandler : IRequestHandler<VerifyLogin
         IArgon2Service argon2Service,
         ITokenService tokenService,
         ITotpService totpService,
+        ICacheService cacheService,
         IUnitOfWork unitOfWork)
     {
         _userRepository = userRepository;
@@ -29,6 +31,7 @@ internal sealed class VerifyLogin2faCommandHandler : IRequestHandler<VerifyLogin
         _argon2Service = argon2Service;
         _tokenService = tokenService;
         _totpService = totpService;
+        _cacheService = cacheService;
         _unitOfWork = unitOfWork;
     }
 
@@ -51,9 +54,14 @@ internal sealed class VerifyLogin2faCommandHandler : IRequestHandler<VerifyLogin
         if (string.IsNullOrEmpty(user.TotpSecret) || !user.TotpEnabled)
             return new Error("TwoFactor.NotEnabled", "Two-factor authentication is not enabled for this account.");
 
-        // TODO: TOTP codes are not currently checked for replay within their validity window.
-        // Preventing replay requires persisting the last-used code/step per user (a new field),
-        // which is out of scope here to avoid a concurrent EF migration conflict. Follow-up.
+        // Anti-replay protection: prevent reusing the same TOTP code within its 90-second validity window.
+        string cacheKey = $"totp_used:{user.Id}:{request.Code}";
+        var isUsed = await _cacheService.GetAsync<bool>(cacheKey, cancellationToken);
+        if (isUsed)
+        {
+            return new Error("TwoFactor.CodeAlreadyUsed", "This authentication code has already been used. Please wait for a new code.");
+        }
+
         if (!_totpService.VerifyCode(user.TotpSecret, request.Code))
         {
             // Brute-force protection: repeated wrong TOTP codes lock the account, using the same
@@ -68,6 +76,9 @@ internal sealed class VerifyLogin2faCommandHandler : IRequestHandler<VerifyLogin
             await _unitOfWork.SaveChangesAsync(cancellationToken);
             return new Error("TwoFactor.InvalidCode", "Invalid or expired authentication code.");
         }
+
+        // Mark the TOTP code as used for 2 minutes to prevent replay attacks
+        await _cacheService.SetAsync(cacheKey, true, TimeSpan.FromMinutes(2), cancellationToken);
 
         user.FailedLoginAttempts = 0;
         user.IsLocked = false;

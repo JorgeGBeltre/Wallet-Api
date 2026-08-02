@@ -12,9 +12,8 @@ namespace WalletApp.Domain.Entities
 
         public string CardholderName { get; set; } = string.Empty;
         public string Last4Digits { get; set; } = string.Empty;
-        public string EncryptedCardNumber { get; set; } = string.Empty; // AES-256 encrypted
-        // PCI-DSS: CVV/CVC must never be persisted after authorization. A non-reversible
-        // card token is stored instead and used to reference the card with the processor.
+        // PCI-DSS: CVV/CVC and full PAN must never be persisted. A non-reversible
+        // card token (Stripe/processor payment method ID) is stored instead.
         public string CardToken { get; set; } = string.Empty;
         public string ExpirationMonth { get; set; } = string.Empty;
         public string ExpirationYear { get; set; } = string.Empty;

@@ -28,13 +28,12 @@ public sealed class AddCardCommandValidator : AbstractValidator<AddCardCommand>
             .NotEmpty().WithMessage("Cardholder name is required.")
             .MaximumLength(200).WithMessage("Cardholder name must not exceed 200 characters.");
 
-        RuleFor(x => x.CardData.CardNumber)
-            .NotEmpty().WithMessage("Card number is required.")
-            .CreditCard().WithMessage("Invalid card number.");
+        RuleFor(x => x.CardData.CardToken)
+            .NotEmpty().WithMessage("Card token is required.");
 
-        RuleFor(x => x.CardData.Cvv)
-            .NotEmpty().WithMessage("CVV is required.")
-            .Matches(@"^\d{3,4}$").WithMessage("CVV must be 3 or 4 digits.");
+        RuleFor(x => x.CardData.Last4Digits)
+            .NotEmpty().WithMessage("Last 4 digits are required.")
+            .Matches(@"^\d{4}$").WithMessage("Last 4 digits must be 4 numeric digits.");
 
         RuleFor(x => x.CardData.ExpirationMonth)
             .NotEmpty().WithMessage("Expiration month is required.")
