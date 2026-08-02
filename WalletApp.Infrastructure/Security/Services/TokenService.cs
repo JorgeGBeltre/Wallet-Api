@@ -34,6 +34,17 @@ namespace WalletApp.Infrastructure.Security.Services
                 new Claim("kyc_status", user.KycStatus)
             };
 
+            if (user.UserRoles != null)
+            {
+                foreach (var ur in user.UserRoles)
+                {
+                    if (ur.Role != null && !string.IsNullOrWhiteSpace(ur.Role.Name))
+                    {
+                        claims.Add(new Claim(ClaimTypes.Role, ur.Role.Name));
+                    }
+                }
+            }
+
             var signingKey = new RsaSecurityKey(_rsaKey) { KeyId = _keyProvider.KeyId };
             var credentials = new SigningCredentials(signingKey, SecurityAlgorithms.RsaSha256)
             {
