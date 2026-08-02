@@ -78,8 +78,8 @@ public sealed class IdorTests
         var addCardRequest = new
         {
             CardholderName = "User B",
-            CardNumber = "4111111111111111",
-            Cvv = "123",
+            CardToken = "tok_test_1111222233334444",
+            Last4Digits = "4111",
             ExpirationMonth = "12",
             ExpirationYear = (DateTime.UtcNow.Year + 3).ToString(),
             CardType = "VISA",
@@ -121,8 +121,8 @@ public sealed class IdorTests
         var addCardRequest = new
         {
             CardholderName = "User B Only",
-            CardNumber = "4242424242424242",
-            Cvv = "321",
+            CardToken = "tok_test_5555666677778888",
+            Last4Digits = "4242",
             ExpirationMonth = "01",
             ExpirationYear = (DateTime.UtcNow.Year + 4).ToString(),
             CardType = "VISA",
