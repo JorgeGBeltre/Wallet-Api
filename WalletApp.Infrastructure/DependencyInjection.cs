@@ -58,7 +58,8 @@ public static class DependencyInjection
         services.AddDbContext<ApplicationDbContext>(options =>
             options.UseNpgsql(
                 configuration.GetConnectionString("DefaultConnection"),
-                b => b.MigrationsAssembly("WalletApp.Infrastructure")));
+                b => b.MigrationsAssembly("WalletApp.Infrastructure"))
+                   .ConfigureWarnings(w => w.Ignore(Microsoft.EntityFrameworkCore.Diagnostics.RelationalEventId.PendingModelChangesWarning)));
 
         // Register UnitOfWork (which uses ApplicationDbContext)
         services.AddScoped<IUnitOfWork, UnitOfWork>();

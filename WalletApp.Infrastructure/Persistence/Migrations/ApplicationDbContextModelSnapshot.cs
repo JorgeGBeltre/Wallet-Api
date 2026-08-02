@@ -168,11 +168,6 @@ namespace WalletApp.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(255)")
                         .HasColumnName("deleted_by");
 
-                    b.Property<string>("EncryptedCardNumber")
-                        .IsRequired()
-                        .HasColumnType("text")
-                        .HasColumnName("encrypted_card_number");
-
                     b.Property<string>("ExpirationMonth")
                         .IsRequired()
                         .HasMaxLength(2)
