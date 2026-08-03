@@ -29,7 +29,7 @@ internal sealed class SendCryptoCommandHandler : IRequestHandler<SendCryptoComma
     public async Task<Result<SendCryptoResponse>> Handle(SendCryptoCommand request, CancellationToken cancellationToken)
     {
         // 1. Validate AML limits and 24h velocity checks
-        var amlResult = await _amlService.ValidateTransactionAsync(request.UserId, request.Amount);
+        var amlResult = await _amlService.ValidateTransactionAsync(request.UserId, request.Amount, request.BlockchainNetwork);
         if (amlResult.IsFailure)
         {
             return amlResult.Error;

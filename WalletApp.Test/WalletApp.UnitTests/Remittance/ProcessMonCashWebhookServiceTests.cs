@@ -26,7 +26,7 @@ public sealed class ProcessMonCashWebhookServiceTests
     public ProcessMonCashWebhookServiceTests()
     {
         _amlService
-            .Setup(a => a.ValidateTransactionAsync(It.IsAny<Guid>(), It.IsAny<decimal>()))
+            .Setup(a => a.ValidateTransactionAsync(It.IsAny<Guid>(), It.IsAny<decimal>(), It.IsAny<string?>()))
             .ReturnsAsync(WalletApp.Shared.Result.Success());
 
         _sut = new RemittanceService(

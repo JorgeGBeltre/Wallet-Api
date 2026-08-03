@@ -48,9 +48,9 @@ namespace WalletApp.Infrastructure.Security
             }
             catch (Exception ex)
             {
-                // Fallback to local encryption if keyvault fails in testing or fallback configuration
-                Console.WriteLine($"[KeyVaultService] Azure Key Vault failed, using local fallback: {ex.Message}");
-                return _encryptionService.Encrypt(privateKeyBytes, _localDevKey);
+                // Fail closed in production when Key Vault is configured
+                Console.WriteLine($"[KeyVaultService] Azure Key Vault encryption failed: {ex.Message}");
+                throw;
             }
         }
 
@@ -76,9 +76,9 @@ namespace WalletApp.Infrastructure.Security
             }
             catch (Exception ex)
             {
-                // Fallback to local decryption if keyvault fails in testing
-                Console.WriteLine($"[KeyVaultService] Azure Key Vault failed, using local fallback: {ex.Message}");
-                return _encryptionService.Decrypt(encryptedPrivateKey, _localDevKey);
+                // Fail closed in production when Key Vault is configured
+                Console.WriteLine($"[KeyVaultService] Azure Key Vault decryption failed: {ex.Message}");
+                throw;
             }
         }
     }

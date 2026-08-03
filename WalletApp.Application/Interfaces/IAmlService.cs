@@ -6,5 +6,5 @@ namespace WalletApp.Application.Interfaces;
 
 public interface IAmlService
 {
-    Task<Result> ValidateTransactionAsync(Guid userId, decimal amountUsd);
+    Task<Result> ValidateTransactionAsync(Guid userId, decimal amount, string? blockchainNetwork = null);
 }
