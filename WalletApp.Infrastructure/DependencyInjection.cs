@@ -165,6 +165,10 @@ public static class DependencyInjection
         // ─── Stripe Payment Integration ─────────────────────────────────────────
         services.AddScoped<IStripeService, StripeService>();
 
+        // ─── Swapped.com On-Ramp & Off-Ramp Integration ─────────────────────────
+        services.AddHttpClient<ISwappedService, WalletApp.Infrastructure.External.Swapped.SwappedService>()
+            .AddStandardResilienceHandler();
+
         return services;
     }
 }
