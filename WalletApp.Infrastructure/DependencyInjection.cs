@@ -8,6 +8,7 @@ using WalletApp.Domain.Interfaces;
 using WalletApp.Infrastructure.Blockchain;
 using WalletApp.Infrastructure.Data;
 using WalletApp.Infrastructure.Data.Repositories;
+using WalletApp.Infrastructure.External;
 using WalletApp.Infrastructure.External.Kyc;
 using WalletApp.Infrastructure.External.MonCash;
 using WalletApp.Infrastructure.External.Notifications;
@@ -98,9 +99,13 @@ public static class DependencyInjection
         services.AddScoped<IUserSessionRepository, UserSessionRepository>();
         services.AddScoped<IAuditLogRepository, AuditLogRepository>();
         services.AddScoped<ICardRepository, CardRepository>();
+        services.AddScoped<IPaymentMethodRepository, PaymentMethodRepository>();
+        services.AddScoped<IPaymentTransactionRepository, PaymentTransactionRepository>();
         services.AddScoped<ILedgerRepository, LedgerRepository>();
         services.AddScoped<IPaymentRepository, PaymentRepository>();
         services.AddScoped<IIdempotencyStore, IdempotencyStore>();
+        services.AddScoped<IPaymentProvider, StripePaymentProvider>();
+        services.AddScoped<ITokenizationService, PaymentTokenizationService>();
 
         // ─── Security Services ─────────────────────────────────────────────────
         services.AddSingleton<IEncryptionService, EncryptionService>();
