@@ -38,6 +38,11 @@ internal static class TestUserFactory
             var dbContext = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
             var user = await dbContext.Users.SingleAsync(u => u.Email == email);
             user.IsActive = true;
+            user.AccountStatus = "ACTIVE";
+            user.WalletActivated = true;
+            user.EmailVerified = true;
+            user.PhoneVerified = true;
+            user.TermsAccepted = true;
             dbContext.Users.Update(user);
             await dbContext.SaveChangesAsync();
         }
