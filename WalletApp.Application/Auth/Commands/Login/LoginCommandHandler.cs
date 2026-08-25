@@ -11,6 +11,8 @@ internal sealed class LoginCommandHandler : IRequestHandler<LoginCommand, Result
 {
     private readonly IUserRepository _userRepository;
     private readonly IUserSessionRepository _sessionRepository;
+    private readonly ISignupSessionRepository _signupSessionRepository;
+    private readonly IAccountActivationService _activationService;
     private readonly IArgon2Service _argon2Service;
     private readonly ITokenService _tokenService;
     private readonly IOtpService _otpService;
@@ -21,6 +23,8 @@ internal sealed class LoginCommandHandler : IRequestHandler<LoginCommand, Result
     public LoginCommandHandler(
         IUserRepository userRepository,
         IUserSessionRepository sessionRepository,
+        ISignupSessionRepository signupSessionRepository,
+        IAccountActivationService activationService,
         IArgon2Service argon2Service,
         ITokenService tokenService,
         IOtpService otpService,
@@ -30,6 +34,8 @@ internal sealed class LoginCommandHandler : IRequestHandler<LoginCommand, Result
     {
         _userRepository = userRepository;
         _sessionRepository = sessionRepository;
+        _signupSessionRepository = signupSessionRepository;
+        _activationService = activationService;
         _argon2Service = argon2Service;
         _tokenService = tokenService;
         _otpService = otpService;
@@ -62,11 +68,49 @@ internal sealed class LoginCommandHandler : IRequestHandler<LoginCommand, Result
             return new Error("Auth.InvalidCredentials", "Invalid email or password.");
         }
 
-        if (!user.IsActive)
+        if (!user.IsActive || user.AccountStatus == "PENDING_VERIFICATION")
         {
-            var otp = await _otpService.GenerateOtpAsync(user.Id, Domain.Enums.OtpPurpose.AccountActivation, request.IpAddress);
-            await _otpNotificationService.SendOtpAsync(user.Email, user.Phone, otp, Domain.Enums.OtpPurpose.AccountActivation);
-            return new Error("Auth.AccountInactive", "Account is inactive. An activation OTP was sent.");
+            var nextStep = _activationService.GetNextOnboardingStep(user);
+            if (!user.EmailVerified)
+            {
+                var otp = await _otpService.GenerateOtpAsync(user.Id, Domain.Enums.OtpPurpose.EmailVerification, request.IpAddress);
+                await _otpNotificationService.SendOtpAsync(user.Email, user.Phone, otp, Domain.Enums.OtpPurpose.EmailVerification);
+            }
+            else if (!user.PhoneVerified && !string.IsNullOrWhiteSpace(user.Phone))
+            {
+                var otp = await _otpService.GenerateOtpAsync(user.Id, Domain.Enums.OtpPurpose.PhoneVerification, request.IpAddress);
+                await _otpNotificationService.SendOtpAsync(null, user.Phone, otp, Domain.Enums.OtpPurpose.PhoneVerification);
+            }
+
+            var signupSession = new SignupSession
+            {
+                UserId = user.Id,
+                SessionToken = Guid.NewGuid().ToString("N"),
+                Step = nextStep,
+                ExpiresAt = DateTime.UtcNow.AddHours(2),
+                IpAddress = request.IpAddress
+            };
+            await _signupSessionRepository.AddAsync(signupSession);
+            await _unitOfWork.SaveChangesAsync(cancellationToken);
+
+            return new AuthResponse(
+                Success: true,
+                AccessToken: null,
+                RefreshToken: null,
+                Email: user.Email,
+                FullName: user.FullName,
+                ErrorMessage: "Account requires onboarding verification.",
+                UserId: user.Id,
+                KycStatus: user.KycStatus,
+                RequiresTwoFactor: false,
+                AccountStatus: user.AccountStatus,
+                OnboardingRequired: true,
+                NextStep: nextStep,
+                EmailVerified: user.EmailVerified,
+                PhoneVerified: user.PhoneVerified,
+                TermsAccepted: user.TermsAccepted,
+                WalletActivated: user.WalletActivated,
+                SignupSessionToken: signupSession.SessionToken);
         }
 
         user.FailedLoginAttempts = 0;

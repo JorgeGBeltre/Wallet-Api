@@ -1,5 +1,8 @@
+using System;
+using System.Linq;
 using MediatR;
 using WalletApp.Application.DTOs;
+using WalletApp.Application.Interfaces;
 using WalletApp.Domain.Entities;
 using WalletApp.Domain.Enums;
 using WalletApp.Domain.Interfaces;
@@ -13,6 +16,7 @@ internal sealed class ActivateAccountCommandHandler : IRequestHandler<ActivateAc
     private readonly IUserSessionRepository _sessionRepository;
     private readonly IOtpService _otpService;
     private readonly ITokenService _tokenService;
+    private readonly IWalletService _walletService;
     private readonly IUnitOfWork _unitOfWork;
 
     public ActivateAccountCommandHandler(
@@ -20,31 +24,52 @@ internal sealed class ActivateAccountCommandHandler : IRequestHandler<ActivateAc
         IUserSessionRepository sessionRepository,
         IOtpService otpService,
         ITokenService tokenService,
+        IWalletService walletService,
         IUnitOfWork unitOfWork)
     {
         _userRepository = userRepository;
         _sessionRepository = sessionRepository;
         _otpService = otpService;
         _tokenService = tokenService;
+        _walletService = walletService;
         _unitOfWork = unitOfWork;
     }
 
     public async Task<Result<AuthResponse>> Handle(ActivateAccountCommand request, CancellationToken cancellationToken)
     {
-        var user = await _userRepository.GetByEmailAsync(request.Email);
+        var user = await _userRepository.GetByEmailAsync(request.Email.Trim().ToLowerInvariant());
         if (user is null)
             return new Error("User.NotFound", "User not found.");
 
-        if (user.IsActive)
+        if (user.IsActive && user.WalletActivated)
             return new Error("User.AlreadyActive", "Account is already active.");
 
-        bool isValid = await _otpService.VerifyOtpAsync(user.Id, OtpPurpose.AccountActivation, request.Code);
+        bool isValid = await _otpService.VerifyOtpAsync(user.Id, OtpPurpose.AccountActivation, request.Code)
+                       || await _otpService.VerifyOtpAsync(user.Id, OtpPurpose.EmailVerification, request.Code);
         if (!isValid)
             return new Error("Otp.Invalid", "Invalid or expired activation OTP.");
 
+        user.EmailVerified = true;
+        user.EmailVerifiedAt = DateTime.UtcNow;
+        user.EmailVerificationMethod = "OTP";
+        user.TermsAccepted = true;
+        user.TermsAcceptedAt = DateTime.UtcNow;
+        user.TermsVersion = "1.0";
+        user.PrivacyPolicyAccepted = true;
+        user.PrivacyPolicyAcceptedAt = DateTime.UtcNow;
+        user.PrivacyPolicyVersion = "1.0";
+        user.AccountStatus = "ACTIVE";
         user.IsActive = true;
+        user.WalletActivated = true;
+        user.WalletActivatedAt = DateTime.UtcNow;
         user.UpdatedAt = DateTime.UtcNow;
+
         _userRepository.Update(user);
+
+        if (!user.Wallets.Any())
+        {
+            await _walletService.CreateHdWalletsForUserAsync(user);
+        }
 
         var accessToken = _tokenService.GenerateAccessToken(user);
         var refreshToken = _tokenService.GenerateRefreshToken();
@@ -60,6 +85,22 @@ internal sealed class ActivateAccountCommandHandler : IRequestHandler<ActivateAc
         await _sessionRepository.AddAsync(session);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
 
-        return new AuthResponse(true, accessToken, refreshToken, user.Email, user.FullName, null, user.Id, user.KycStatus);
+        return new AuthResponse(
+            Success: true,
+            AccessToken: accessToken,
+            RefreshToken: refreshToken,
+            Email: user.Email,
+            FullName: user.FullName,
+            ErrorMessage: null,
+            UserId: user.Id,
+            KycStatus: user.KycStatus,
+            RequiresTwoFactor: false,
+            AccountStatus: user.AccountStatus,
+            OnboardingRequired: false,
+            NextStep: null,
+            EmailVerified: user.EmailVerified,
+            PhoneVerified: user.PhoneVerified,
+            TermsAccepted: user.TermsAccepted,
+            WalletActivated: user.WalletActivated);
     }
 }

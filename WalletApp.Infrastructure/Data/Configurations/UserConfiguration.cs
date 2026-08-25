@@ -14,10 +14,15 @@ public sealed class UserConfiguration : IEntityTypeConfiguration<User>
         builder.HasIndex(e => e.GoogleId).IsUnique();
 
         builder.Property(e => e.Email).HasMaxLength(255).IsRequired();
-        builder.Property(e => e.Phone).HasMaxLength(20);
+        builder.Property(e => e.Phone).HasMaxLength(32);
         builder.Property(e => e.FullName).HasMaxLength(255);
         builder.Property(e => e.PasswordHash).IsRequired();
         builder.Property(e => e.PasswordSalt).IsRequired();
+        builder.Property(e => e.AccountStatus).HasMaxLength(32).HasDefaultValue("PENDING_VERIFICATION");
+        builder.Property(e => e.EmailVerificationMethod).HasMaxLength(32);
+        builder.Property(e => e.GoogleSubject).HasMaxLength(255);
+        builder.Property(e => e.TermsVersion).HasMaxLength(32);
+        builder.Property(e => e.PrivacyPolicyVersion).HasMaxLength(32);
         builder.Property(e => e.KycStatus).HasMaxLength(20).HasDefaultValue("PENDING");
         builder.Property(e => e.CreatedAt).HasDefaultValueSql("NOW()");
         builder.Property(e => e.UpdatedAt).HasDefaultValueSql("NOW()");

@@ -12,6 +12,8 @@ public sealed class LoginCommandHandlerTests
 {
     private readonly Mock<IUserRepository> _userRepositoryMock = new();
     private readonly Mock<IUserSessionRepository> _sessionRepositoryMock = new();
+    private readonly Mock<ISignupSessionRepository> _signupSessionRepositoryMock = new();
+    private readonly Mock<IAccountActivationService> _activationServiceMock = new();
     private readonly Mock<IArgon2Service> _argon2ServiceMock = new();
     private readonly Mock<ITokenService> _tokenServiceMock = new();
     private readonly Mock<IOtpService> _otpServiceMock = new();
@@ -22,6 +24,8 @@ public sealed class LoginCommandHandlerTests
     private LoginCommandHandler CreateHandler() => new(
         _userRepositoryMock.Object,
         _sessionRepositoryMock.Object,
+        _signupSessionRepositoryMock.Object,
+        _activationServiceMock.Object,
         _argon2ServiceMock.Object,
         _tokenServiceMock.Object,
         _otpServiceMock.Object,
@@ -51,6 +55,7 @@ public sealed class LoginCommandHandlerTests
             PasswordHash = "hash",
             PasswordSalt = new byte[16],
             IsActive = true,
+            AccountStatus = "ACTIVE",
             TotpEnabled = true,
             TotpSecret = "SECRETBASE32"
         };
@@ -88,6 +93,7 @@ public sealed class LoginCommandHandlerTests
             PasswordHash = "hash",
             PasswordSalt = new byte[16],
             IsActive = true,
+            AccountStatus = "ACTIVE",
             TotpEnabled = false
         };
 

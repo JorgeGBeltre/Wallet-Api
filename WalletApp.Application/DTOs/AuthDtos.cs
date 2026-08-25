@@ -25,7 +25,15 @@ namespace WalletApp.Application.DTOs
         string? ErrorMessage,
         Guid? UserId = null,
         string? KycStatus = null,
-        bool RequiresTwoFactor = false
+        bool RequiresTwoFactor = false,
+        string? AccountStatus = null,
+        bool OnboardingRequired = false,
+        string? NextStep = null,
+        bool EmailVerified = false,
+        bool PhoneVerified = false,
+        bool TermsAccepted = false,
+        bool WalletActivated = false,
+        string? SignupSessionToken = null
     );
 
     /// <summary>Returned when a user starts 2FA enrollment — the secret and QR-code URI to show once.</summary>

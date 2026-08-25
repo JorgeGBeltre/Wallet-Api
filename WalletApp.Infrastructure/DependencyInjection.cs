@@ -91,10 +91,15 @@ public static class DependencyInjection
         // Transaction confirmation dispatcher
         services.AddHostedService<TransactionConfirmationProcessor>();
 
+        // ─── Signup & Onboarding Options ──────────────────────────────────────
+        services.Configure<WalletApp.Application.Common.Options.SignupOptions>(
+            configuration.GetSection(WalletApp.Application.Common.Options.SignupOptions.SectionName));
+
         // ─── Repositories ──────────────────────────────────────────────────────
         services.AddScoped<IUserRepository, UserRepository>();
         services.AddScoped<IWalletRepository, WalletRepository>();
         services.AddScoped<IOtpCodeRepository, OtpCodeRepository>();
+        services.AddScoped<ISignupSessionRepository, SignupSessionRepository>();
         services.AddScoped<ITransactionRepository, TransactionRepository>();
         services.AddScoped<IUserSessionRepository, UserSessionRepository>();
         services.AddScoped<IAuditLogRepository, AuditLogRepository>();
@@ -114,6 +119,7 @@ public static class DependencyInjection
         services.AddSingleton<IWebhookSignatureValidator, WebhookSignatureValidator>();
         services.AddScoped<IKeyVaultService, KeyVaultService>();
         services.AddScoped<IOtpService, OtpService>();
+        services.AddScoped<IAccountActivationService, AccountActivationService>();
         services.AddSingleton<ITotpService, TotpService>();
         services.AddScoped<ITokenService, TokenService>();
         services.AddScoped<IGoogleTokenValidator, GoogleTokenValidator>();

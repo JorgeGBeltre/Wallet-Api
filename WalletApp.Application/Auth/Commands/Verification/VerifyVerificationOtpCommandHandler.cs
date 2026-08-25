@@ -1,0 +1,173 @@
+using System;
+using System.Threading;
+using System.Threading.Tasks;
+using MediatR;
+using Microsoft.Extensions.Logging;
+using WalletApp.Application.DTOs;
+using WalletApp.Application.Interfaces;
+using WalletApp.Domain.Entities;
+using WalletApp.Domain.Enums;
+using WalletApp.Domain.Interfaces;
+using WalletApp.Shared;
+
+namespace WalletApp.Application.Auth.Commands.Verification;
+
+public sealed class VerifyVerificationOtpCommandHandler
+    : IRequestHandler<VerifyVerificationOtpCommand, Result<SignupSessionResponse>>
+{
+    private readonly IUserRepository _userRepository;
+    private readonly ISignupSessionRepository _signupSessionRepository;
+    private readonly IOtpService _otpService;
+    private readonly IAccountActivationService _activationService;
+    private readonly IAuditLogRepository _auditLogRepository;
+    private readonly IUnitOfWork _unitOfWork;
+    private readonly ILogger<VerifyVerificationOtpCommandHandler> _logger;
+
+    public VerifyVerificationOtpCommandHandler(
+        IUserRepository userRepository,
+        ISignupSessionRepository signupSessionRepository,
+        IOtpService otpService,
+        IAccountActivationService activationService,
+        IAuditLogRepository auditLogRepository,
+        IUnitOfWork unitOfWork,
+        ILogger<VerifyVerificationOtpCommandHandler> logger)
+    {
+        _userRepository = userRepository;
+        _signupSessionRepository = signupSessionRepository;
+        _otpService = otpService;
+        _activationService = activationService;
+        _auditLogRepository = auditLogRepository;
+        _unitOfWork = unitOfWork;
+        _logger = logger;
+    }
+
+    public async Task<Result<SignupSessionResponse>> Handle(
+        VerifyVerificationOtpCommand request,
+        CancellationToken cancellationToken)
+    {
+        User? user = null;
+        SignupSession? session = null;
+
+        if (!string.IsNullOrWhiteSpace(request.SessionToken))
+        {
+            session = await _signupSessionRepository.GetByTokenAsync(request.SessionToken);
+            if (session != null)
+                user = await _userRepository.GetByIdAsync(session.UserId);
+        }
+
+        if (user == null && !string.IsNullOrWhiteSpace(request.Email))
+        {
+            user = await _userRepository.GetByEmailAsync(request.Email.Trim().ToLowerInvariant());
+        }
+
+        if (user == null && !string.IsNullOrWhiteSpace(request.Phone))
+        {
+            user = await _userRepository.GetByPhoneAsync(request.Phone.Trim());
+        }
+
+        if (user == null)
+            return new Error("User.NotFound", "User or onboarding session not found.");
+
+        var isPhone = string.Equals(request.Purpose, "PHONE", StringComparison.OrdinalIgnoreCase);
+        var purpose = isPhone ? OtpPurpose.PhoneVerification : OtpPurpose.EmailVerification;
+
+        // Backward compatibility fallback for AccountActivation purpose
+        bool isValid = await _otpService.VerifyOtpAsync(user.Id, purpose, request.Code)
+                       || (!isPhone && await _otpService.VerifyOtpAsync(user.Id, OtpPurpose.AccountActivation, request.Code));
+
+        if (!isValid)
+        {
+            await _auditLogRepository.AddAsync(new AuditLog
+            {
+                UserId = user.Id,
+                Action = isPhone ? "PHONE_VERIFICATION_FAILED" : "EMAIL_VERIFICATION_FAILED",
+                IpAddress = request.IpAddress,
+                Metadata = $"Verification failed for user {user.Id}",
+                Severity = "WARNING",
+                CreatedAt = DateTime.UtcNow
+            });
+            await _unitOfWork.SaveChangesAsync(cancellationToken);
+
+            return new Error("Otp.Invalid", "Invalid or expired verification code.");
+        }
+
+        if (isPhone)
+        {
+            user.PhoneVerified = true;
+            user.PhoneVerifiedAt = DateTime.UtcNow;
+        }
+        else
+        {
+            user.EmailVerified = true;
+            user.EmailVerifiedAt = DateTime.UtcNow;
+            user.EmailVerificationMethod = "OTP";
+        }
+
+        user.UpdatedAt = DateTime.UtcNow;
+        _userRepository.Update(user);
+
+        // Check if activation criteria are fully met
+        if (_activationService.CanActivateWallet(user))
+        {
+            await _activationService.EvaluateAndActivateAsync(user, cancellationToken);
+        }
+
+        var nextStep = _activationService.GetNextOnboardingStep(user);
+
+        if (session != null)
+        {
+            session.Step = nextStep;
+            session.IsCompleted = user.WalletActivated;
+            _signupSessionRepository.Update(session);
+        }
+
+        await _auditLogRepository.AddAsync(new AuditLog
+        {
+            UserId = user.Id,
+            Action = isPhone ? "PHONE_VERIFICATION_SUCCEEDED" : "EMAIL_VERIFICATION_SUCCEEDED",
+            IpAddress = request.IpAddress,
+            Metadata = $"Verification succeeded for user {user.Id}. Next step: {nextStep}",
+            Severity = "INFO",
+            CreatedAt = DateTime.UtcNow
+        });
+
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+
+        _logger.LogInformation("Verification succeeded for user {UserId}. Next step: {NextStep}", user.Id, nextStep);
+
+        return new SignupSessionResponse(
+            Success: true,
+            SessionToken: request.SessionToken,
+            AccountStatus: user.AccountStatus,
+            NextStep: nextStep,
+            EmailVerified: user.EmailVerified,
+            PhoneVerified: user.PhoneVerified,
+            TermsAccepted: user.TermsAccepted,
+            WalletActivated: user.WalletActivated,
+            MaskedEmail: MaskEmail(user.Email),
+            MaskedPhone: MaskPhone(user.Phone),
+            UserId: user.Id,
+            Message: isPhone ? "Phone verified successfully." : "Email verified successfully.");
+    }
+
+    private static string? MaskEmail(string? email)
+    {
+        if (string.IsNullOrWhiteSpace(email) || !email.Contains('@') || email.EndsWith("@walletapp.internal"))
+            return null;
+        var parts = email.Split('@');
+        var name = parts[0];
+        var domain = parts[1];
+        if (name.Length <= 2)
+            return $"{name[0]}***@{domain}";
+        return $"{name[..2]}***@{domain}";
+    }
+
+    private static string? MaskPhone(string? phone)
+    {
+        if (string.IsNullOrWhiteSpace(phone))
+            return null;
+        if (phone.Length < 7)
+            return phone;
+        return $"{phone[..3]} *** *** {phone[^4..]}";
+    }
+}

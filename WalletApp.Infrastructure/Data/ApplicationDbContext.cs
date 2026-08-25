@@ -54,6 +54,7 @@ public class ApplicationDbContext : DbContext, IUnitOfWork
     public DbSet<Payment> Payments => Set<Payment>();
     public DbSet<PaymentMethod> PaymentMethods => Set<PaymentMethod>();
     public DbSet<PaymentTransaction> PaymentTransactions => Set<PaymentTransaction>();
+    public DbSet<SignupSession> SignupSessions => Set<SignupSession>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -346,6 +347,11 @@ public class ApplicationDbContext : DbContext, IUnitOfWork
             PasswordHash = "$argon2id$v=19$m=65536,t=3,p=1$c29tZXNhbHQ$RGF1Y2g4NXBhc3N3b3JkMTIzNDU2Nzg5MA", // Dummy Argon2 hash for Admin@123!
             PasswordSalt = new byte[] { 0xA, 0xB, 0xC, 0xD, 0xE },
             KycStatus = "APPROVED",
+            AccountStatus = "ACTIVE",
+            EmailVerified = true,
+            PhoneVerified = true,
+            TermsAccepted = true,
+            WalletActivated = true,
             IsActive = true,
             IsLocked = false,
             CreatedAt = SeedTimestamp

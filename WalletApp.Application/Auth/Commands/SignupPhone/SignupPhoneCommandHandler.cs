@@ -1,0 +1,196 @@
+using System;
+using System.Security.Cryptography;
+using System.Threading;
+using System.Threading.Tasks;
+using MediatR;
+using Microsoft.Extensions.Logging;
+using WalletApp.Application.DTOs;
+using WalletApp.Application.Interfaces;
+using WalletApp.Domain.Entities;
+using WalletApp.Domain.Enums;
+using WalletApp.Domain.Events;
+using WalletApp.Domain.Interfaces;
+using WalletApp.Shared;
+
+namespace WalletApp.Application.Auth.Commands.SignupPhone;
+
+public sealed class SignupPhoneCommandHandler
+    : IRequestHandler<SignupPhoneCommand, Result<SignupSessionResponse>>
+{
+    private readonly IUserRepository _userRepository;
+    private readonly ISignupSessionRepository _signupSessionRepository;
+    private readonly IArgon2Service _argon2Service;
+    private readonly IOtpService _otpService;
+    private readonly IOtpNotificationService _otpNotificationService;
+    private readonly IAccountActivationService _activationService;
+    private readonly IAuditLogRepository _auditLogRepository;
+    private readonly IUnitOfWork _unitOfWork;
+    private readonly ILogger<SignupPhoneCommandHandler> _logger;
+
+    public SignupPhoneCommandHandler(
+        IUserRepository userRepository,
+        ISignupSessionRepository signupSessionRepository,
+        IArgon2Service argon2Service,
+        IOtpService otpService,
+        IOtpNotificationService otpNotificationService,
+        IAccountActivationService activationService,
+        IAuditLogRepository auditLogRepository,
+        IUnitOfWork unitOfWork,
+        ILogger<SignupPhoneCommandHandler> logger)
+    {
+        _userRepository = userRepository;
+        _signupSessionRepository = signupSessionRepository;
+        _argon2Service = argon2Service;
+        _otpService = otpService;
+        _otpNotificationService = otpNotificationService;
+        _activationService = activationService;
+        _auditLogRepository = auditLogRepository;
+        _unitOfWork = unitOfWork;
+        _logger = logger;
+    }
+
+    public async Task<Result<SignupSessionResponse>> Handle(
+        SignupPhoneCommand request,
+        CancellationToken cancellationToken)
+    {
+        var normalizedPhone = request.Phone.Trim();
+        var existing = await _userRepository.GetByPhoneAsync(normalizedPhone);
+
+        if (existing is not null)
+        {
+            if (existing.IsActive && existing.AccountStatus == "ACTIVE")
+            {
+                return new Error("User.AlreadyExists", "Phone number is already registered.");
+            }
+
+            // User is pending verification — send SMS OTP and return onboarding session
+            var pendingOtp = await _otpService.GenerateOtpAsync(existing.Id, OtpPurpose.PhoneVerification, request.IpAddress);
+            await _otpNotificationService.SendOtpAsync(existing.Email, existing.Phone, pendingOtp, OtpPurpose.PhoneVerification);
+
+            var existingSessionToken = Guid.NewGuid().ToString("N");
+            var existingSession = new SignupSession
+            {
+                UserId = existing.Id,
+                SessionToken = existingSessionToken,
+                Step = _activationService.GetNextOnboardingStep(existing),
+                ExpiresAt = DateTime.UtcNow.AddHours(2),
+                IpAddress = request.IpAddress
+            };
+
+            await _signupSessionRepository.AddAsync(existingSession);
+            await _unitOfWork.SaveChangesAsync(cancellationToken);
+
+            return new SignupSessionResponse(
+                Success: true,
+                SessionToken: existingSessionToken,
+                AccountStatus: existing.AccountStatus,
+                NextStep: existingSession.Step,
+                EmailVerified: existing.EmailVerified,
+                PhoneVerified: existing.PhoneVerified,
+                TermsAccepted: existing.TermsAccepted,
+                WalletActivated: existing.WalletActivated,
+                MaskedEmail: MaskEmail(existing.Email),
+                MaskedPhone: MaskPhone(existing.Phone),
+                UserId: existing.Id,
+                Message: "Pending account verification resumed. A phone verification code was sent.");
+        }
+
+        var salt = new byte[16];
+        RandomNumberGenerator.Fill(salt);
+        var randomPassword = Guid.NewGuid().ToString("N") + "A1!";
+        var hash = _argon2Service.HashPassword(randomPassword, salt);
+
+        var normalizedEmail = string.IsNullOrWhiteSpace(request.Email)
+            ? $"phone_{normalizedPhone.Replace("+", "")}@walletapp.internal"
+            : request.Email.Trim().ToLowerInvariant();
+
+        var user = new User
+        {
+            Phone = normalizedPhone,
+            Email = normalizedEmail,
+            FullName = request.FullName?.Trim() ?? normalizedPhone,
+            PasswordHash = hash,
+            PasswordSalt = salt,
+            AccountStatus = "PENDING_VERIFICATION",
+            IsActive = false,
+            EmailVerified = false,
+            PhoneVerified = false,
+            TermsAccepted = false,
+            WalletActivated = false,
+            KycStatus = "PENDING",
+            CreatedAt = DateTime.UtcNow,
+            UpdatedAt = DateTime.UtcNow
+        };
+
+        user.RaiseDomainEvent(UserRegisteredDomainEvent.Create(user.Id, user.Email, user.FullName));
+        await _userRepository.AddAsync(user);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+
+        // Generate and deliver phone OTP
+        var otp = await _otpService.GenerateOtpAsync(user.Id, OtpPurpose.PhoneVerification, request.IpAddress);
+        await _otpNotificationService.SendOtpAsync(null, user.Phone, otp, OtpPurpose.PhoneVerification);
+
+        // Create onboarding session
+        var sessionToken = Guid.NewGuid().ToString("N");
+        var nextStep = _activationService.GetNextOnboardingStep(user);
+        var signupSession = new SignupSession
+        {
+            UserId = user.Id,
+            SessionToken = sessionToken,
+            Step = nextStep,
+            ExpiresAt = DateTime.UtcNow.AddHours(2),
+            IpAddress = request.IpAddress
+        };
+
+        await _signupSessionRepository.AddAsync(signupSession);
+
+        await _auditLogRepository.AddAsync(new AuditLog
+        {
+            UserId = user.Id,
+            Action = "SIGNUP_STARTED_PHONE",
+            IpAddress = request.IpAddress,
+            Metadata = $"Signup started with Phone for user {user.Id}",
+            Severity = "INFO",
+            CreatedAt = DateTime.UtcNow
+        });
+
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+
+        _logger.LogInformation("Signup started with phone for user {UserId}. Next step: {NextStep}", user.Id, nextStep);
+
+        return new SignupSessionResponse(
+            Success: true,
+            SessionToken: sessionToken,
+            AccountStatus: user.AccountStatus,
+            NextStep: nextStep,
+            EmailVerified: user.EmailVerified,
+            PhoneVerified: user.PhoneVerified,
+            TermsAccepted: user.TermsAccepted,
+            WalletActivated: user.WalletActivated,
+            MaskedEmail: MaskEmail(user.Email),
+            MaskedPhone: MaskPhone(user.Phone),
+            UserId: user.Id,
+            Message: "Account created as pending verification. Please verify your phone.");
+    }
+
+    private static string? MaskEmail(string? email)
+    {
+        if (string.IsNullOrWhiteSpace(email) || !email.Contains('@') || email.EndsWith("@walletapp.internal"))
+            return null;
+        var parts = email.Split('@');
+        var name = parts[0];
+        var domain = parts[1];
+        if (name.Length <= 2)
+            return $"{name[0]}***@{domain}";
+        return $"{name[..2]}***@{domain}";
+    }
+
+    private static string? MaskPhone(string? phone)
+    {
+        if (string.IsNullOrWhiteSpace(phone))
+            return null;
+        if (phone.Length < 7)
+            return phone;
+        return $"{phone[..3]} *** *** {phone[^4..]}";
+    }
+}

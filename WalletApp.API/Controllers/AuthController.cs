@@ -5,7 +5,9 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using WalletApp.Application.Interfaces;
+using WalletApp.Application.Auth.Commands.AcceptTerms;
 using WalletApp.Application.Auth.Commands.Activate;
+using WalletApp.Application.Auth.Commands.CompleteSignup;
 using WalletApp.Application.Auth.Commands.ForgotPassword;
 using WalletApp.Application.Auth.Commands.GoogleLogin;
 using WalletApp.Application.Auth.Commands.Login;
@@ -13,10 +15,15 @@ using WalletApp.Application.Auth.Commands.Logout;
 using WalletApp.Application.Auth.Commands.RefreshToken;
 using WalletApp.Application.Auth.Commands.Register;
 using WalletApp.Application.Auth.Commands.ResetPassword;
+using WalletApp.Application.Auth.Commands.SignupEmail;
+using WalletApp.Application.Auth.Commands.SignupGoogle;
+using WalletApp.Application.Auth.Commands.SignupPhone;
 using WalletApp.Application.Auth.Commands.TwoFactor.Disable;
 using WalletApp.Application.Auth.Commands.TwoFactor.Enable;
 using WalletApp.Application.Auth.Commands.TwoFactor.Verify;
+using WalletApp.Application.Auth.Commands.Verification;
 using WalletApp.Application.Auth.Commands.VerifyLogin2fa;
+using WalletApp.Application.Auth.Queries.GetSignupStatus;
 using WalletApp.Application.DTOs;
 
 namespace WalletApp.API.Controllers;
@@ -39,6 +46,97 @@ public sealed class AuthController : ControllerBase
     public async Task<IActionResult> Register([FromBody] RegisterUserCommand command, CancellationToken ct)
     {
         var result = await _sender.Send(command, ct);
+        return result.IsSuccess ? Ok(result.Value) : BadRequest(result.Error);
+    }
+
+    [HttpPost("signup/email")]
+    public async Task<IActionResult> SignupEmail([FromBody] SignupEmailRequest request, CancellationToken ct)
+    {
+        var ip = HttpContext.Connection.RemoteIpAddress?.ToString() ?? "127.0.0.1";
+        var result = await _sender.Send(new SignupEmailCommand(request.Email, request.Password, request.FullName, request.Phone, ip), ct);
+        return result.IsSuccess ? Ok(result.Value) : BadRequest(result.Error);
+    }
+
+    [HttpPost("signup/phone")]
+    public async Task<IActionResult> SignupPhone([FromBody] SignupPhoneRequest request, CancellationToken ct)
+    {
+        var ip = HttpContext.Connection.RemoteIpAddress?.ToString() ?? "127.0.0.1";
+        var result = await _sender.Send(new SignupPhoneCommand(request.Phone, request.FullName, request.Email, ip), ct);
+        return result.IsSuccess ? Ok(result.Value) : BadRequest(result.Error);
+    }
+
+    [HttpPost("signup/google")]
+    public async Task<IActionResult> SignupGoogle([FromBody] SignupGoogleRequest request, CancellationToken ct)
+    {
+        var ip = HttpContext.Connection.RemoteIpAddress?.ToString() ?? "127.0.0.1";
+        var result = await _sender.Send(new SignupGoogleCommand(request.IdToken, ip), ct);
+        return result.IsSuccess ? Ok(result.Value) : Unauthorized(result.Error);
+    }
+
+    [HttpPost("verification/email/send")]
+    public async Task<IActionResult> SendEmailVerification([FromBody] SendVerificationOtpRequest request, CancellationToken ct)
+    {
+        var ip = HttpContext.Connection.RemoteIpAddress?.ToString() ?? "127.0.0.1";
+        var result = await _sender.Send(new SendVerificationOtpCommand(request.SessionToken, request.Email, request.Phone, "EMAIL", ip), ct);
+        return result.IsSuccess ? Ok(result.Value) : BadRequest(result.Error);
+    }
+
+    [HttpPost("verification/email/verify")]
+    public async Task<IActionResult> VerifyEmail([FromBody] VerifyVerificationOtpRequest request, CancellationToken ct)
+    {
+        var ip = HttpContext.Connection.RemoteIpAddress?.ToString() ?? "127.0.0.1";
+        var result = await _sender.Send(new VerifyVerificationOtpCommand(request.SessionToken, request.Email, request.Phone, "EMAIL", request.Code, ip), ct);
+        return result.IsSuccess ? Ok(result.Value) : BadRequest(result.Error);
+    }
+
+    [HttpPost("verification/phone/send")]
+    public async Task<IActionResult> SendPhoneVerification([FromBody] SendVerificationOtpRequest request, CancellationToken ct)
+    {
+        var ip = HttpContext.Connection.RemoteIpAddress?.ToString() ?? "127.0.0.1";
+        var result = await _sender.Send(new SendVerificationOtpCommand(request.SessionToken, request.Email, request.Phone, "PHONE", ip), ct);
+        return result.IsSuccess ? Ok(result.Value) : BadRequest(result.Error);
+    }
+
+    [HttpPost("verification/phone/verify")]
+    public async Task<IActionResult> VerifyPhone([FromBody] VerifyVerificationOtpRequest request, CancellationToken ct)
+    {
+        var ip = HttpContext.Connection.RemoteIpAddress?.ToString() ?? "127.0.0.1";
+        var result = await _sender.Send(new VerifyVerificationOtpCommand(request.SessionToken, request.Email, request.Phone, "PHONE", request.Code, ip), ct);
+        return result.IsSuccess ? Ok(result.Value) : BadRequest(result.Error);
+    }
+
+    [HttpPost("verification/resend")]
+    public async Task<IActionResult> ResendVerification([FromBody] SendVerificationOtpRequest request, CancellationToken ct)
+    {
+        var ip = HttpContext.Connection.RemoteIpAddress?.ToString() ?? "127.0.0.1";
+        var result = await _sender.Send(new ResendVerificationOtpCommand(request.SessionToken, request.Email, request.Phone, request.Purpose, ip), ct);
+        return result.IsSuccess ? Ok(result.Value) : BadRequest(result.Error);
+    }
+
+    [HttpGet("signup/status")]
+    public async Task<IActionResult> GetSignupStatus(
+        [FromQuery] string? sessionToken,
+        [FromQuery] string? email,
+        [FromQuery] string? phone,
+        CancellationToken ct)
+    {
+        var result = await _sender.Send(new GetSignupStatusQuery(sessionToken, email, phone), ct);
+        return result.IsSuccess ? Ok(result.Value) : NotFound(result.Error);
+    }
+
+    [HttpPost("signup/accept-terms")]
+    public async Task<IActionResult> AcceptTerms([FromBody] AcceptTermsRequest request, CancellationToken ct)
+    {
+        var ip = HttpContext.Connection.RemoteIpAddress?.ToString() ?? "127.0.0.1";
+        var result = await _sender.Send(new AcceptTermsCommand(request.SessionToken, request.Email, request.TermsVersion, request.PrivacyPolicyVersion, ip), ct);
+        return result.IsSuccess ? Ok(result.Value) : BadRequest(result.Error);
+    }
+
+    [HttpPost("signup/complete")]
+    public async Task<IActionResult> CompleteSignup([FromBody] CompleteSignupRequest request, CancellationToken ct)
+    {
+        var ip = HttpContext.Connection.RemoteIpAddress?.ToString() ?? "127.0.0.1";
+        var result = await _sender.Send(new CompleteSignupCommand(request.SessionToken, request.Email, ip), ct);
         return result.IsSuccess ? Ok(result.Value) : BadRequest(result.Error);
     }
 

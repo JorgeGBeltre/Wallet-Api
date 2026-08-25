@@ -18,19 +18,31 @@ namespace WalletApp.Infrastructure.Security.Services
 
         public async Task<string> GenerateOtpAsync(Guid userId, OtpPurpose purpose, string? ipAddress = null)
         {
-            // Generate a secure 6-digit numeric code
+            // 1. Invalidate any previous active OTP for this purpose
+            var existingOtp = await _otpRepository.GetActiveOtpAsync(userId, purpose);
+            if (existingOtp != null)
+            {
+                existingOtp.UsedAt = DateTime.UtcNow;
+                _otpRepository.Update(existingOtp);
+            }
+
+            // 2. Generate a secure 6-digit numeric code
             string plainCode = GenerateSecure6DigitCode();
 
-            // Hash the code using BCrypt
+            // 3. Hash the code using BCrypt
             string codeHash = BCrypt.Net.BCrypt.HashPassword(plainCode);
 
-            // Create OTP record
+            // 4. Create new OTP record (60 seconds for verification, 5 mins for resets)
+            var ttlSeconds = (purpose == OtpPurpose.EmailVerification || purpose == OtpPurpose.PhoneVerification || purpose == OtpPurpose.AccountActivation)
+                ? 60
+                : 300;
+
             var otpCode = new OtpCode
             {
                 UserId = userId,
                 CodeHash = codeHash,
                 Purpose = purpose,
-                ExpiresAt = DateTime.UtcNow.AddMinutes(5), // 5 minutes TTL
+                ExpiresAt = DateTime.UtcNow.AddSeconds(ttlSeconds),
                 Attempts = 0,
                 MaxAttempts = 3,
                 IpAddress = ipAddress
