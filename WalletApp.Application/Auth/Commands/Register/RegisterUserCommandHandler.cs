@@ -55,6 +55,10 @@ internal sealed class RegisterUserCommandHandler
             PasswordHash = hash,
             PasswordSalt = salt,
             IsActive = true, // activated immediately
+            AccountStatus = "ACTIVE",
+            WalletActivated = true,
+            EmailVerified = true,
+            TermsAccepted = true,
             KycStatus = "PENDING",
             CreatedAt = DateTime.UtcNow,
             UpdatedAt = DateTime.UtcNow
