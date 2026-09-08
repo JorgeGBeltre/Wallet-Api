@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk.Web">
+<Project Sdk="Microsoft.NET.Sdk.Web">
 
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
@@ -12,13 +12,10 @@
     <!-- API Documentation -->
     <PackageReference Include="ADRaffy.ENSNormalize" Version="0.3.1" />
     <PackageReference Include="Azure.Core" Version="1.60.0" />
-    <PackageReference Include="BouncyCastle.Cryptography" Version="2.6.2" />
+    <PackageReference Include="BouncyCastle.Cryptography" Version="2.7.0" />
     <PackageReference Include="FluentAssertions" Version="8.10.0" />
     <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="10.0.9" />
-    <!-- Pin the patched 2.x line: it fixes NU1903 (GHSA-v5pm-xwqc-g5wc) while staying
-         compatible with the .NET 10 OpenAPI XML-comment source generator, which the 3.x
-         API (read-only IOpenApiMediaType.Example) breaks. -->
-    <PackageReference Include="Microsoft.OpenApi" Version="2.10.0" />
+    <PackageReference Include="Microsoft.OpenApi" Version="2.12.2" />
     <PackageReference Include="Scalar.AspNetCore" Version="2.16.11" />
 
     <!-- JWT Authentication -->
