@@ -14,5 +14,16 @@ namespace WalletApp.Application.Interfaces
         Task BlacklistAsync(string jti, TimeSpan ttl, CancellationToken ct = default);
 
         Task<bool> IsBlacklistedAsync(string jti, CancellationToken ct = default);
+
+        /// <summary>
+        /// Revokes all existing tokens for a given user up to the current timestamp.
+        /// Useful when password is changed/reset or refresh token theft is detected.
+        /// </summary>
+        Task RevokeUserTokensAsync(Guid userId, TimeSpan ttl, CancellationToken ct = default);
+
+        /// <summary>
+        /// Checks if a user's tokens issued on or before <paramref name="issuedAtUnix"/> have been revoked.
+        /// </summary>
+        Task<bool> IsUserRevokedAsync(Guid userId, long issuedAtUnix, CancellationToken ct = default);
     }
 }

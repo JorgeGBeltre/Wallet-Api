@@ -105,18 +105,30 @@ try
                 ClockSkew = TimeSpan.Zero
             };
 
-            // Reject tokens revoked at logout (jti blacklist).
+            // Reject tokens revoked at logout (jti blacklist) or user-wide revocation (password change/theft).
             options.Events = new JwtBearerEvents
             {
                 OnTokenValidated = async ctx =>
                 {
+                    var blacklist = ctx.HttpContext.RequestServices
+                        .GetRequiredService<WalletApp.Application.Interfaces.ITokenBlacklist>();
+
                     var jti = ctx.Principal?.FindFirst("jti")?.Value;
-                    if (!string.IsNullOrEmpty(jti))
+                    if (!string.IsNullOrEmpty(jti) && await blacklist.IsBlacklistedAsync(jti, ctx.HttpContext.RequestAborted))
                     {
-                        var blacklist = ctx.HttpContext.RequestServices
-                            .GetRequiredService<WalletApp.Application.Interfaces.ITokenBlacklist>();
-                        if (await blacklist.IsBlacklistedAsync(jti, ctx.HttpContext.RequestAborted))
+                        ctx.Fail("This token has been revoked.");
+                        return;
+                    }
+
+                    var sub = ctx.Principal?.FindFirst("sub")?.Value;
+                    var iatClaim = ctx.Principal?.FindFirst("iat")?.Value;
+                    if (Guid.TryParse(sub, out var userId) && long.TryParse(iatClaim, out var iatUnix))
+                    {
+                        if (await blacklist.IsUserRevokedAsync(userId, iatUnix, ctx.HttpContext.RequestAborted))
+                        {
                             ctx.Fail("This token has been revoked.");
+                            return;
+                        }
                     }
                 }
             };

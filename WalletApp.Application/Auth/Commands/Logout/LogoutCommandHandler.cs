@@ -17,6 +17,9 @@ internal sealed class LogoutCommandHandler : IRequestHandler<LogoutCommand, Resu
 
     public async Task<Result> Handle(LogoutCommand request, CancellationToken cancellationToken)
     {
+        if (string.IsNullOrWhiteSpace(request.RefreshToken))
+            return Result.Success();
+
         var activeSessions = await _sessionRepository.FindAsync(
             s => s.IsActive && s.ExpiresAt > DateTime.UtcNow);
 

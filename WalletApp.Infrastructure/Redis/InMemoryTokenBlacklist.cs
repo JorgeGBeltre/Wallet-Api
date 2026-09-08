@@ -14,6 +14,7 @@ namespace WalletApp.Infrastructure.Redis
     public sealed class InMemoryTokenBlacklist : ITokenBlacklist
     {
         private const string KeyPrefix = "jwt:revoked:";
+        private const string UserRevokePrefix = "jwt:user_revoked:";
 
         private readonly IMemoryCache _cache;
 
@@ -31,6 +32,31 @@ namespace WalletApp.Infrastructure.Redis
         {
             var listed = !string.IsNullOrWhiteSpace(jti) && _cache.TryGetValue(KeyPrefix + jti, out _);
             return Task.FromResult(listed);
+        }
+
+        public Task RevokeUserTokensAsync(Guid userId, TimeSpan ttl, CancellationToken ct = default)
+        {
+            if (userId != Guid.Empty)
+            {
+                var effectiveTtl = ttl > TimeSpan.Zero ? ttl : TimeSpan.FromDays(1);
+                var cutoff = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+                _cache.Set(UserRevokePrefix + userId, cutoff, effectiveTtl);
+            }
+
+            return Task.CompletedTask;
+        }
+
+        public Task<bool> IsUserRevokedAsync(Guid userId, long issuedAtUnix, CancellationToken ct = default)
+        {
+            if (userId == Guid.Empty)
+                return Task.FromResult(false);
+
+            if (_cache.TryGetValue<long>(UserRevokePrefix + userId, out var revokedAtUnix))
+            {
+                return Task.FromResult(issuedAtUnix <= revokedAtUnix);
+            }
+
+            return Task.FromResult(false);
         }
     }
 }

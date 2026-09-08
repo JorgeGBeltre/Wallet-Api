@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.RateLimiting;
 using WalletApp.Application.Interfaces;
 using WalletApp.Application.Auth.Commands.AcceptTerms;
 using WalletApp.Application.Auth.Commands.Activate;
+using WalletApp.Application.Auth.Commands.ChangePassword;
 using WalletApp.Application.Auth.Commands.CompleteSignup;
 using WalletApp.Application.Auth.Commands.ForgotPassword;
 using WalletApp.Application.Auth.Commands.GoogleLogin;
@@ -199,9 +200,12 @@ public sealed class AuthController : ControllerBase
 
     [HttpPost("logout")]
     [Authorize]
-    public async Task<IActionResult> Logout([FromBody] LogoutCommand command, CancellationToken ct)
+    public async Task<IActionResult> Logout([FromBody] LogoutCommand? command, CancellationToken ct)
     {
-        var result = await _sender.Send(command, ct);
+        if (command is not null && !string.IsNullOrWhiteSpace(command.RefreshToken))
+        {
+            await _sender.Send(command, ct);
+        }
 
         // Revoke the access token presented on this request for the rest of its lifetime, so it
         // cannot be reused after logout. jti/exp come from the validated token, not the body.
@@ -213,7 +217,7 @@ public sealed class AuthController : ControllerBase
                 await _tokenBlacklist.BlacklistAsync(jti, ttl, ct);
         }
 
-        return result.IsSuccess ? Ok(new { Message = "Logged out successfully." }) : BadRequest(result.Error);
+        return Ok(new { Message = "Logged out successfully." });
     }
 
     private Guid CurrentUserId => Guid.Parse(User.FindFirstValue("sub")!);
@@ -247,6 +251,29 @@ public sealed class AuthController : ControllerBase
         var result = await _sender.Send(new Disable2faCommand(CurrentUserId, request.Code), ct);
         return result.IsSuccess ? Ok(result.Value) : BadRequest(result.Error);
     }
+
+    /// <summary>
+    /// Changes the password for the authenticated user and revokes all active sessions.
+    /// </summary>
+    [HttpPost("change-password")]
+    [Authorize]
+    public async Task<IActionResult> ChangePassword([FromBody] ChangePasswordRequest request, CancellationToken ct)
+    {
+        var ip = HttpContext.Connection.RemoteIpAddress?.ToString() ?? "127.0.0.1";
+        var result = await _sender.Send(new ChangePasswordCommand(CurrentUserId, request.CurrentPassword, request.NewPassword, ip), ct);
+        if (!result.IsSuccess)
+            return BadRequest(result.Error);
+
+        var jti = User.FindFirstValue("jti");
+        if (!string.IsNullOrEmpty(jti) && long.TryParse(User.FindFirstValue("exp"), out var expUnix))
+        {
+            var ttl = DateTimeOffset.FromUnixTimeSeconds(expUnix) - DateTimeOffset.UtcNow;
+            if (ttl > TimeSpan.Zero)
+                await _tokenBlacklist.BlacklistAsync(jti, ttl, ct);
+        }
+
+        return Ok(new { Message = "Password changed successfully. All sessions have been revoked." });
+    }
 }
 
 /// <summary>Simple DTO for the login endpoint — IP is injected server-side.</summary>
@@ -257,3 +284,7 @@ public sealed record TwoFactorCodeRequest(string Code);
 
 /// <summary>Body for completing a TOTP-gated password login.</summary>
 public sealed record VerifyLogin2faRequest(string Email, string Password, string Code);
+
+/// <summary>Body for changing an authenticated user's password.</summary>
+public sealed record ChangePasswordRequest(string CurrentPassword, string NewPassword);
+

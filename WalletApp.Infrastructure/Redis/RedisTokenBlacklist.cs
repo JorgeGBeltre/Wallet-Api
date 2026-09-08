@@ -13,6 +13,7 @@ namespace WalletApp.Infrastructure.Redis
     public sealed class RedisTokenBlacklist : ITokenBlacklist
     {
         private const string KeyPrefix = "jwt:revoked:";
+        private const string UserRevokePrefix = "jwt:user_revoked:";
 
         private readonly IConnectionMultiplexer _multiplexer;
 
@@ -32,6 +33,30 @@ namespace WalletApp.Infrastructure.Redis
                 return false;
 
             return await _multiplexer.GetDatabase().KeyExistsAsync(KeyPrefix + jti);
+        }
+
+        public Task RevokeUserTokensAsync(Guid userId, TimeSpan ttl, CancellationToken ct = default)
+        {
+            if (userId == Guid.Empty)
+                return Task.CompletedTask;
+
+            var effectiveTtl = ttl > TimeSpan.Zero ? ttl : TimeSpan.FromDays(1);
+            var cutoff = DateTimeOffset.UtcNow.ToUnixTimeSeconds().ToString();
+            return _multiplexer.GetDatabase().StringSetAsync(UserRevokePrefix + userId, cutoff, effectiveTtl);
+        }
+
+        public async Task<bool> IsUserRevokedAsync(Guid userId, long issuedAtUnix, CancellationToken ct = default)
+        {
+            if (userId == Guid.Empty)
+                return false;
+
+            var val = await _multiplexer.GetDatabase().StringGetAsync(UserRevokePrefix + userId);
+            if (!val.IsNullOrEmpty && long.TryParse((string?)val, out var revokedAtUnix))
+            {
+                return issuedAtUnix <= revokedAtUnix;
+            }
+
+            return false;
         }
     }
 }
