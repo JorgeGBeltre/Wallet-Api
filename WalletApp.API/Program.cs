@@ -274,6 +274,18 @@ try
     }
 
     app.UseHttpsRedirection();
+
+    // ─── HTTP Security Headers (OWASP / CWE-693 / CWE-1021 / CWE-116) ────────
+    app.Use(async (context, next) =>
+    {
+        context.Response.Headers.Append("X-Content-Type-Options", "nosniff");
+        context.Response.Headers.Append("X-Frame-Options", "DENY");
+        context.Response.Headers.Append("Referrer-Policy", "strict-origin-when-cross-origin");
+        context.Response.Headers.Append("X-Permitted-Cross-Domain-Policies", "none");
+        context.Response.Headers.Append("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
+        await next();
+    });
+
     app.UseCors();
     // Rate limiting can be turned off via RateLimiting:Enabled=false (default: on). Integration
     // tests disable it because they fire many auth requests from a single loopback IP, which would
