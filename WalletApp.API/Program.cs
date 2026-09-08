@@ -296,9 +296,9 @@ try
     {
         app.UseRateLimiter();
     }
-    app.UseMiddleware<IdempotencyMiddleware>();
     app.UseAuthentication();
     app.UseAuthorization();
+    app.UseMiddleware<IdempotencyMiddleware>();
 
     // ─── Endpoints ────────────────────────────────────────────────────────────
     app.MapControllers();

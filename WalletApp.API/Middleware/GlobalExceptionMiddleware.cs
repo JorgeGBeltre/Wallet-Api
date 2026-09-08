@@ -12,11 +12,13 @@ public sealed class GlobalExceptionMiddleware
 {
     private readonly RequestDelegate _next;
     private readonly ILogger<GlobalExceptionMiddleware> _logger;
+    private readonly IHostEnvironment _env;
 
-    public GlobalExceptionMiddleware(RequestDelegate next, ILogger<GlobalExceptionMiddleware> logger)
+    public GlobalExceptionMiddleware(RequestDelegate next, ILogger<GlobalExceptionMiddleware> logger, IHostEnvironment env)
     {
         _next = next;
         _logger = logger;
+        _env = env;
     }
 
     public async Task InvokeAsync(HttpContext context)
@@ -34,7 +36,7 @@ public sealed class GlobalExceptionMiddleware
         }
     }
 
-    private static async Task HandleExceptionAsync(HttpContext context, Exception exception)
+    private async Task HandleExceptionAsync(HttpContext context, Exception exception)
     {
         var (statusCode, title) = exception switch
         {
@@ -44,9 +46,13 @@ public sealed class GlobalExceptionMiddleware
             _ => (HttpStatusCode.InternalServerError, "An unexpected error occurred.")
         };
 
+        var message = statusCode == HttpStatusCode.InternalServerError && !_env.IsDevelopment()
+            ? "An unexpected error occurred. Please try again later."
+            : exception.Message;
+
         var envelope = new WalletApp.API.Filters.ApiResponseEnvelope<object>(
             false,
-            exception.Message,
+            message,
             null,
             new List<string> { title }
         );

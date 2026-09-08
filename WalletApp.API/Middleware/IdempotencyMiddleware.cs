@@ -29,7 +29,9 @@ public sealed class IdempotencyMiddleware
             return;
         }
 
-        var key = keyValues.ToString();
+        var rawKey = keyValues.ToString();
+        var userId = context.User?.FindFirst("sub")?.Value;
+        var key = !string.IsNullOrEmpty(userId) ? $"{userId}:{rawKey}" : rawKey;
         var store = context.RequestServices.GetRequiredService<IIdempotencyStore>();
 
         // Replay a previously cached response, if any.
