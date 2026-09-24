@@ -8,7 +8,7 @@ using WalletApp.Shared;
 
 namespace WalletApp.Application.Payments.Queries.GetPaymentById;
 
-public sealed record GetPaymentByIdQuery(Guid PaymentId) : IRequest<Result<PaymentResponseDto>>;
+public sealed record GetPaymentByIdQuery(Guid UserId, Guid PaymentId, bool IsAdmin = false) : IRequest<Result<PaymentResponseDto>>;
 
 internal sealed class GetPaymentByIdQueryHandler : IRequestHandler<GetPaymentByIdQuery, Result<PaymentResponseDto>>
 {
@@ -22,7 +22,7 @@ internal sealed class GetPaymentByIdQueryHandler : IRequestHandler<GetPaymentByI
     public async Task<Result<PaymentResponseDto>> Handle(GetPaymentByIdQuery request, CancellationToken cancellationToken)
     {
         var tx = await _transactionRepository.GetByIdAsync(request.PaymentId);
-        if (tx == null)
+        if (tx == null || (tx.UserId != request.UserId && !request.IsAdmin))
         {
             return Result.Failure<PaymentResponseDto>(new Error("Payment.NotFound", $"Payment with ID {request.PaymentId} was not found."));
         }

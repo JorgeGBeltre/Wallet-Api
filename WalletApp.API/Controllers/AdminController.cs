@@ -9,7 +9,7 @@ namespace WalletApp.API.Controllers;
 
 [ApiController]
 [Route("api/v1/[controller]")]
-[Authorize(Roles = "Admin")]
+[Authorize(Roles = "Administrator,Admin")]
 public sealed class AdminController : ControllerBase
 {
     private readonly IAdminService _adminService;

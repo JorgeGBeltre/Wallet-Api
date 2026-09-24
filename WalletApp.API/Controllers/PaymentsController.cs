@@ -53,7 +53,8 @@ public class PaymentsController : ControllerBase
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> GetPayment(Guid paymentId, CancellationToken cancellationToken)
     {
-        var result = await _sender.Send(new GetPaymentByIdQuery(paymentId), cancellationToken);
+        var isAdmin = User.IsInRole("Administrator") || User.IsInRole("Admin");
+        var result = await _sender.Send(new GetPaymentByIdQuery(CurrentUserId, paymentId, isAdmin), cancellationToken);
         return result.IsSuccess ? Ok(result.Value) : NotFound(result.Error);
     }
 
