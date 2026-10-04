@@ -67,23 +67,20 @@ namespace WalletApp.Infrastructure.Security.Services
                 return false;
             }
 
+            // Always increment attempt counter to protect against concurrent brute-force attempts
+            otp.Attempts++;
+
             // Verify with BCrypt
             bool isValid = BCrypt.Net.BCrypt.Verify(code, otp.CodeHash);
 
             if (isValid)
             {
                 otp.UsedAt = DateTime.UtcNow;
-                _otpRepository.Update(otp);
-                await _otpRepository.SaveChangesAsync();
-                return true;
             }
-            else
-            {
-                otp.Attempts++;
-                _otpRepository.Update(otp);
-                await _otpRepository.SaveChangesAsync();
-                return false;
-            }
+
+            _otpRepository.Update(otp);
+            await _otpRepository.SaveChangesAsync();
+            return isValid;
         }
 
         private string GenerateSecure6DigitCode()

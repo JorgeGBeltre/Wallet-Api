@@ -48,6 +48,10 @@ namespace WalletApp.Application.Services
             if (await _ledgerRepository.ExistsByReferenceAsync(reference))
                 return false;
 
+            var currentBalance = await _ledgerRepository.GetBalanceAsync(userId, currency);
+            if (currentBalance < amount)
+                return false;
+
             await _ledgerRepository.AddAsync(new LedgerEntry
             {
                 UserId = userId,

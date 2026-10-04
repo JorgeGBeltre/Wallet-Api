@@ -14,7 +14,7 @@ public sealed class LedgerEntryConfiguration : IEntityTypeConfiguration<LedgerEn
         builder.HasOne<User>()
                .WithMany()
                .HasForeignKey(e => e.UserId)
-               .OnDelete(DeleteBehavior.Cascade);
+               .OnDelete(DeleteBehavior.Restrict);
 
         builder.Property(e => e.Currency).HasMaxLength(10).IsRequired();
         builder.Property(e => e.Amount).HasPrecision(18, 6);

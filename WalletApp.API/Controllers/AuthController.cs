@@ -204,7 +204,8 @@ public sealed class AuthController : ControllerBase
     {
         if (command is not null && !string.IsNullOrWhiteSpace(command.RefreshToken))
         {
-            await _sender.Send(command, ct);
+            var commandWithUser = command with { UserId = CurrentUserId };
+            await _sender.Send(commandWithUser, ct);
         }
 
         // Revoke the access token presented on this request for the rest of its lifetime, so it

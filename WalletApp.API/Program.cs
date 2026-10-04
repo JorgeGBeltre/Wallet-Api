@@ -102,7 +102,9 @@ try
                 ValidateAudience = true,
                 ValidAudience = jwtSettings["Audience"] ?? "WalletAppClient",
                 ValidateLifetime = true,
-                ClockSkew = TimeSpan.Zero
+                ClockSkew = TimeSpan.Zero,
+                RoleClaimType = "role",
+                NameClaimType = "name"
             };
 
             // Reject tokens revoked at logout (jti blacklist) or user-wide revocation (password change/theft).

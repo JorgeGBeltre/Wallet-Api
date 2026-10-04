@@ -29,7 +29,7 @@ namespace WalletApp.API.Controllers
         }
 
         private Guid CurrentUserId => Guid.Parse(User.FindFirstValue("sub")!);
-        private string? CurrentUserEmail => User.FindFirstValue(ClaimTypes.Email);
+        private string? CurrentUserEmail => User.FindFirstValue("email") ?? User.FindFirstValue(ClaimTypes.Email);
 
         /// <summary>
         /// Generates a signed On-ramp widget URL to allow the user to purchase crypto.

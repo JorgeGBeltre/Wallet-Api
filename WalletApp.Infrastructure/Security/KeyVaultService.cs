@@ -2,6 +2,7 @@ using Azure.Identity;
 using Azure.Security.KeyVault.Keys;
 using Azure.Security.KeyVault.Keys.Cryptography;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging;
 using System;
 using System.Security.Cryptography;
 using System.Text;
@@ -14,12 +15,17 @@ namespace WalletApp.Infrastructure.Security
     {
         private readonly IConfiguration _configuration;
         private readonly IEncryptionService _encryptionService;
+        private readonly ILogger<KeyVaultService>? _logger;
         private readonly byte[] _localDevKey;
 
-        public KeyVaultService(IConfiguration configuration, IEncryptionService encryptionService)
+        public KeyVaultService(
+            IConfiguration configuration,
+            IEncryptionService encryptionService,
+            ILogger<KeyVaultService>? logger = null)
         {
             _configuration = configuration;
             _encryptionService = encryptionService;
+            _logger = logger;
 
             // Generate a local development KEK
             string localKek = _configuration["Security:LocalDevKek"] ?? "LocalDeveloperMasterKeySeed2025!!";
@@ -49,7 +55,7 @@ namespace WalletApp.Infrastructure.Security
             catch (Exception ex)
             {
                 // Fail closed in production when Key Vault is configured
-                Console.WriteLine($"[KeyVaultService] Azure Key Vault encryption failed: {ex.Message}");
+                _logger?.LogError(ex, "Azure Key Vault encryption failed: {ErrorMessage}", ex.Message);
                 throw;
             }
         }
@@ -77,7 +83,7 @@ namespace WalletApp.Infrastructure.Security
             catch (Exception ex)
             {
                 // Fail closed in production when Key Vault is configured
-                Console.WriteLine($"[KeyVaultService] Azure Key Vault decryption failed: {ex.Message}");
+                _logger?.LogError(ex, "Azure Key Vault decryption failed: {ErrorMessage}", ex.Message);
                 throw;
             }
         }

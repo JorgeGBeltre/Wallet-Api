@@ -1,5 +1,6 @@
 using System;
 using System.Threading.Tasks;
+using WalletApp.Domain.Entities;
 
 namespace WalletApp.Application.Interfaces
 {
@@ -16,5 +17,8 @@ namespace WalletApp.Application.Interfaces
 
         /// <summary>Marks the order failed with the provider issue/reason. No-op if the order is unknown.</summary>
         Task RecordCaptureFailedAsync(string orderId, string? reason);
+
+        /// <summary>Retrieves a recorded payment by provider order id, or null if not found.</summary>
+        Task<Payment?> GetByOrderIdAsync(string orderId);
     }
 }

@@ -195,4 +195,115 @@ public sealed class GoogleLoginCommandHandlerTests
         _sessionRepositoryMock.Verify(r => r.AddAsync(It.IsAny<UserSession>()), Times.Never);
         _unitOfWorkMock.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
     }
+
+    [Fact]
+    public async Task Handle_ValidToken_UserLocked_ReturnsAccountLockedError()
+    {
+        // Arrange
+        SetupCommonMocks();
+        var command = new GoogleLoginCommand("valid-id-token", "1.2.3.4");
+        var payload = new GoogleTokenPayload("google-sub-123", "locked@example.com", "Locked User");
+        var lockedUser = new User
+        {
+            Email = "locked@example.com",
+            FullName = "Locked User",
+            GoogleId = "google-sub-123",
+            IsActive = true,
+            IsLocked = true,
+            LockedUntil = DateTime.UtcNow.AddMinutes(15),
+            KycStatus = "APPROVED"
+        };
+
+        _googleTokenValidatorMock
+            .Setup(v => v.ValidateAsync(command.IdToken, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(payload);
+
+        _userRepositoryMock
+            .Setup(r => r.GetByGoogleIdAsync(payload.Subject))
+            .ReturnsAsync(lockedUser);
+
+        var handler = CreateHandler();
+
+        // Act
+        var result = await handler.Handle(command, CancellationToken.None);
+
+        // Assert
+        result.IsFailure.Should().BeTrue();
+        result.Error.Code.Should().Be("Auth.AccountLocked");
+        _sessionRepositoryMock.Verify(r => r.AddAsync(It.IsAny<UserSession>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task Handle_ValidToken_UserInactive_ReturnsAccountInactiveError()
+    {
+        // Arrange
+        SetupCommonMocks();
+        var command = new GoogleLoginCommand("valid-id-token", "1.2.3.4");
+        var payload = new GoogleTokenPayload("google-sub-123", "inactive@example.com", "Inactive User");
+        var inactiveUser = new User
+        {
+            Email = "inactive@example.com",
+            FullName = "Inactive User",
+            GoogleId = "google-sub-123",
+            IsActive = false,
+            KycStatus = "PENDING"
+        };
+
+        _googleTokenValidatorMock
+            .Setup(v => v.ValidateAsync(command.IdToken, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(payload);
+
+        _userRepositoryMock
+            .Setup(r => r.GetByGoogleIdAsync(payload.Subject))
+            .ReturnsAsync(inactiveUser);
+
+        var handler = CreateHandler();
+
+        // Act
+        var result = await handler.Handle(command, CancellationToken.None);
+
+        // Assert
+        result.IsFailure.Should().BeTrue();
+        result.Error.Code.Should().Be("Auth.AccountInactive");
+        _sessionRepositoryMock.Verify(r => r.AddAsync(It.IsAny<UserSession>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task Handle_ValidToken_UserTotpEnabled_ReturnsRequiresTwoFactorWithoutTokens()
+    {
+        // Arrange
+        SetupCommonMocks();
+        var command = new GoogleLoginCommand("valid-id-token", "1.2.3.4");
+        var payload = new GoogleTokenPayload("google-sub-123", "totp@example.com", "Totp User");
+        var totpUser = new User
+        {
+            Email = "totp@example.com",
+            FullName = "Totp User",
+            GoogleId = "google-sub-123",
+            IsActive = true,
+            TotpEnabled = true,
+            KycStatus = "APPROVED"
+        };
+
+        _googleTokenValidatorMock
+            .Setup(v => v.ValidateAsync(command.IdToken, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(payload);
+
+        _userRepositoryMock
+            .Setup(r => r.GetByGoogleIdAsync(payload.Subject))
+            .ReturnsAsync(totpUser);
+
+        var handler = CreateHandler();
+
+        // Act
+        var result = await handler.Handle(command, CancellationToken.None);
+
+        // Assert
+        result.IsSuccess.Should().BeTrue();
+        result.Value.RequiresTwoFactor.Should().BeTrue();
+        result.Value.AccessToken.Should().BeNull();
+        result.Value.RefreshToken.Should().BeNull();
+        _sessionRepositoryMock.Verify(r => r.AddAsync(It.IsAny<UserSession>()), Times.Never);
+        _unitOfWorkMock.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+    }
 }

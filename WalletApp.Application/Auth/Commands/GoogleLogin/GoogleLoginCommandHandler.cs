@@ -91,11 +91,38 @@ internal sealed class GoogleLoginCommandHandler : IRequestHandler<GoogleLoginCom
             return new AuthResponse(true, null, null, user.Email, user.FullName, null, user.Id, user.KycStatus);
         }
 
+        if (user.IsLocked && user.LockedUntil.HasValue && user.LockedUntil.Value > DateTime.UtcNow)
+            return new Error("Auth.AccountLocked", $"Account is locked until {user.LockedUntil.Value:u}.");
+
+        if (!user.IsActive)
+            return new Error("Auth.AccountInactive", "Account is deactivated or pending activation.");
+
         if (string.IsNullOrEmpty(user.GoogleId))
         {
             // Existing (already-verified) account found by email — link Google and sign in.
             user.GoogleId = payload.Subject;
-            _userRepository.Update(user);
+        }
+
+        user.FailedLoginAttempts = 0;
+        user.IsLocked = false;
+        user.LockedUntil = null;
+        user.LastLoginAt = DateTime.UtcNow;
+        user.LastLoginIp = request.IpAddress;
+        _userRepository.Update(user);
+
+        if (user.TotpEnabled)
+        {
+            await _unitOfWork.SaveChangesAsync(cancellationToken);
+            return new AuthResponse(
+                Success: true,
+                AccessToken: null,
+                RefreshToken: null,
+                Email: user.Email,
+                FullName: user.FullName,
+                ErrorMessage: null,
+                UserId: user.Id,
+                KycStatus: user.KycStatus,
+                RequiresTwoFactor: true);
         }
 
         var accessToken = _tokenService.GenerateAccessToken(user);

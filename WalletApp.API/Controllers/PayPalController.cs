@@ -64,6 +64,28 @@ namespace WalletApp.API.Controllers
         {
             try
             {
+                if (request is null || string.IsNullOrWhiteSpace(request.OrderId))
+                {
+                    return BadRequest(new { Message = "OrderId is required." });
+                }
+
+                // Verify that the payment order was initiated by the authenticated user (prevents IDOR / fund theft)
+                var payment = await _paymentService.GetByOrderIdAsync(request.OrderId);
+                if (payment is null)
+                {
+                    return NotFound(new { Message = "Payment order not found." });
+                }
+
+                if (payment.UserId != CurrentUserId)
+                {
+                    return Forbid();
+                }
+
+                if (payment.Status == Domain.Entities.PaymentStatus.Completed)
+                {
+                    return BadRequest(new { Message = "Payment order has already been captured and completed." });
+                }
+
                 var result = await _payPalService.CaptureOrderAsync(request);
                 if (!result.Success)
                 {

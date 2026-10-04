@@ -39,7 +39,7 @@ internal sealed class ResetPasswordCommandHandler : IRequestHandler<ResetPasswor
     {
         var user = await _userRepository.GetByEmailAsync(request.Email);
         if (user is null)
-            return new Error("User.NotFound", "User not found.");
+            return new Error("Otp.Invalid", "Invalid or expired OTP code.");
 
         bool isValid = await _otpService.VerifyOtpAsync(user.Id, OtpPurpose.PasswordReset, request.Code);
         if (!isValid)

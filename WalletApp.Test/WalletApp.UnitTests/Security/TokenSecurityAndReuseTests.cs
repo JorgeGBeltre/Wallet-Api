@@ -149,6 +149,35 @@ public sealed class TokenSecurityAndReuseTests
     }
 
     [Fact]
+    public async Task ResetPassword_WhenUserNotFound_ReturnsGenericOtpInvalidError()
+    {
+        // Anti-enumeration test: unknown user must return generic Otp.Invalid instead of User.NotFound
+        var userRepoMock = new Mock<IUserRepository>();
+        var sessionRepoMock = new Mock<IUserSessionRepository>();
+        var otpServiceMock = new Mock<IOtpService>();
+        var argon2Mock = new Mock<IArgon2Service>();
+        var blacklistMock = new Mock<ITokenBlacklist>();
+        var auditMock = new Mock<IAuditLogRepository>();
+        var uowMock = new Mock<IUnitOfWork>();
+
+        userRepoMock.Setup(r => r.GetByEmailAsync("nonexistent@example.com")).ReturnsAsync((User?)null);
+
+        var handler = new ResetPasswordCommandHandler(
+            userRepoMock.Object,
+            sessionRepoMock.Object,
+            otpServiceMock.Object,
+            argon2Mock.Object,
+            blacklistMock.Object,
+            auditMock.Object,
+            uowMock.Object);
+
+        var result = await handler.Handle(new ResetPasswordCommand("nonexistent@example.com", "123456", "NewPassword123!"), CancellationToken.None);
+
+        result.IsFailure.Should().BeTrue();
+        result.Error.Code.Should().Be("Otp.Invalid");
+    }
+
+    [Fact]
     public async Task StolenTokenSimulation_AfterUserRevocation_IsUserRevokedAsync_RejectsStolenToken()
     {
         // Section 36 of specification:

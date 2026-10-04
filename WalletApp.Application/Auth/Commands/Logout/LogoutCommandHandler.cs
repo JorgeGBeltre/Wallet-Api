@@ -20,8 +20,9 @@ internal sealed class LogoutCommandHandler : IRequestHandler<LogoutCommand, Resu
         if (string.IsNullOrWhiteSpace(request.RefreshToken))
             return Result.Success();
 
-        var activeSessions = await _sessionRepository.FindAsync(
-            s => s.IsActive && s.ExpiresAt > DateTime.UtcNow);
+        var activeSessions = request.UserId.HasValue
+            ? await _sessionRepository.FindAsync(s => s.UserId == request.UserId.Value && s.IsActive && s.ExpiresAt > DateTime.UtcNow)
+            : await _sessionRepository.FindAsync(s => s.IsActive && s.ExpiresAt > DateTime.UtcNow);
 
         foreach (var session in activeSessions)
         {

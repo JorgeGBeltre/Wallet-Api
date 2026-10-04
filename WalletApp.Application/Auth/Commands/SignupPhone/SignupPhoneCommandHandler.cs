@@ -58,21 +58,12 @@ public sealed class SignupPhoneCommandHandler
 
         if (existing is not null)
         {
-            if (existing.IsActive && existing.AccountStatus == "ACTIVE")
-            {
-                return new Error("User.AlreadyExists", "Phone number is already registered.");
-            }
-
-            // User is pending verification — send SMS OTP and return onboarding session
-            var pendingOtp = await _otpService.GenerateOtpAsync(existing.Id, OtpPurpose.PhoneVerification, request.IpAddress);
-            await _otpNotificationService.SendOtpAsync(existing.Email, existing.Phone, pendingOtp, OtpPurpose.PhoneVerification);
-
             var existingSessionToken = Guid.NewGuid().ToString("N");
             var existingSession = new SignupSession
             {
                 UserId = existing.Id,
                 SessionToken = existingSessionToken,
-                Step = _activationService.GetNextOnboardingStep(existing),
+                Step = existing.IsActive ? "COMPLETED" : _activationService.GetNextOnboardingStep(existing),
                 ExpiresAt = DateTime.UtcNow.AddHours(2),
                 IpAddress = request.IpAddress
             };
@@ -92,7 +83,9 @@ public sealed class SignupPhoneCommandHandler
                 MaskedEmail: MaskEmail(existing.Email),
                 MaskedPhone: MaskPhone(existing.Phone),
                 UserId: existing.Id,
-                Message: "Pending account verification resumed. A phone verification code was sent.");
+                Message: existing.IsActive
+                    ? "Phone account session initiated."
+                    : "Pending account verification resumed.");
         }
 
         var salt = new byte[16];

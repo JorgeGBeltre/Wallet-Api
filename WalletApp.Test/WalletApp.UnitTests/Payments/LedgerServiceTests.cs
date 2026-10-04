@@ -21,6 +21,7 @@ public sealed class LedgerServiceTests
     public async Task DebitAsync_WritesNegativeEntry()
     {
         _repo.Setup(r => r.ExistsByReferenceAsync("REF-1")).ReturnsAsync(false);
+        _repo.Setup(r => r.GetBalanceAsync(_userId, "USD")).ReturnsAsync(100m);
         LedgerEntry? captured = null;
         _repo.Setup(r => r.AddAsync(It.IsAny<LedgerEntry>()))
              .Callback<LedgerEntry>(e => captured = e)
@@ -33,6 +34,18 @@ public sealed class LedgerServiceTests
         captured!.Amount.Should().Be(-10m);
         captured.UserId.Should().Be(_userId);
         captured.Reference.Should().Be("REF-1");
+    }
+
+    [Fact]
+    public async Task DebitAsync_WhenInsufficientBalance_ReturnsFalse()
+    {
+        _repo.Setup(r => r.ExistsByReferenceAsync("REF-1")).ReturnsAsync(false);
+        _repo.Setup(r => r.GetBalanceAsync(_userId, "USD")).ReturnsAsync(5m);
+
+        var ok = await _sut.DebitAsync(_userId, "USD", 10m, "PAYPAL_REFUND", "REF-1", "refund");
+
+        ok.Should().BeFalse();
+        _repo.Verify(r => r.AddAsync(It.IsAny<LedgerEntry>()), Times.Never);
     }
 
     [Fact]

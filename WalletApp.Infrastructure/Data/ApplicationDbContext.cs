@@ -344,8 +344,8 @@ public class ApplicationDbContext : DbContext, IUnitOfWork
             Email = "admin@walletapp.com",
             Phone = "+18095550000",
             FullName = "System Administrator",
-            PasswordHash = "$argon2id$v=19$m=65536,t=3,p=1$c29tZXNhbHQ$RGF1Y2g4NXBhc3N3b3JkMTIzNDU2Nzg5MA", // Dummy Argon2 hash for Admin@123!
-            PasswordSalt = new byte[] { 0xA, 0xB, 0xC, 0xD, 0xE },
+            PasswordHash = "V+4TB0rPChg9PZDtiFrGOly+O/RMrJSA62/pfYFgjmg=", // Argon2id hash for Admin@123!
+            PasswordSalt = new byte[] { 0xA, 0xB, 0xC, 0xD, 0xE, 0xF, 0x1, 0x2, 0x3, 0x4, 0x5, 0x6, 0x7, 0x8, 0x9, 0x0 },
             KycStatus = "APPROVED",
             AccountStatus = "ACTIVE",
             EmailVerified = true,

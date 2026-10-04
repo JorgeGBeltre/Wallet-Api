@@ -61,5 +61,13 @@ namespace WalletApp.Application.Services
             _paymentRepository.Update(payment);
             await _paymentRepository.SaveChangesAsync();
         }
+
+        public async Task<Payment?> GetByOrderIdAsync(string orderId)
+        {
+            if (string.IsNullOrWhiteSpace(orderId))
+                return null;
+
+            return await _paymentRepository.GetByOrderIdAsync(orderId);
+        }
     }
 }
