@@ -1,8 +1,10 @@
 using System;
+using System.Collections.Generic;
 using System.Text;
 using System.Threading.Tasks;
 using FluentAssertions;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Hosting;
 using Moq;
 using WalletApp.Domain.Interfaces;
 using WalletApp.Infrastructure.Security;
@@ -36,6 +38,26 @@ public class KeyVaultServiceTests
 
         result.Should().Be("local_encrypted_payload");
         _encryptionService.Verify(e => e.Encrypt(keyBytes, It.IsAny<byte[]>()), Times.Once);
+    }
+
+    [Fact]
+    public void Constructor_InProductionWithoutVaultOrCustomKek_ThrowsInvalidOperationException()
+    {
+        var inMemorySettings = new Dictionary<string, string?>
+        {
+            ["AZURE_KEY_VAULT_URI"] = null
+        };
+        IConfiguration config = new ConfigurationBuilder()
+            .AddInMemoryCollection(inMemorySettings)
+            .Build();
+
+        var prodEnv = new Mock<IHostEnvironment>();
+        prodEnv.SetupGet(e => e.EnvironmentName).Returns(Environments.Production);
+
+        var act = () => new KeyVaultService(config, _encryptionService.Object, environment: prodEnv.Object);
+
+        act.Should().Throw<InvalidOperationException>()
+            .WithMessage("*AZURE_KEY_VAULT_URI*Security:LocalDevKek*");
     }
 
     [Fact]

@@ -59,8 +59,7 @@ public static class DependencyInjection
         services.AddDbContext<ApplicationDbContext>(options =>
             options.UseNpgsql(
                 configuration.GetConnectionString("DefaultConnection"),
-                b => b.MigrationsAssembly("WalletApp.Infrastructure"))
-                   .ConfigureWarnings(w => w.Ignore(Microsoft.EntityFrameworkCore.Diagnostics.RelationalEventId.PendingModelChangesWarning)));
+                b => b.MigrationsAssembly("WalletApp.Infrastructure")));
 
         // Register UnitOfWork (which uses ApplicationDbContext)
         services.AddScoped<IUnitOfWork, UnitOfWork>();
@@ -124,6 +123,11 @@ public static class DependencyInjection
         services.AddScoped<ITokenService, TokenService>();
         services.AddScoped<IGoogleTokenValidator, GoogleTokenValidator>();
 
+        // In-memory cache used for JWKS (Firebase) and PayPal OAuth token reuse
+        services.AddMemoryCache();
+        services.AddHttpClient<IFirebasePhoneTokenValidator, FirebasePhoneTokenValidator>()
+            .AddStandardResilienceHandler();
+
         // ─── Notifications (OTP delivery) ──────────────────────────────────────
         // Real SMTP email when configured (MailKit); otherwise log-only for development.
         services.Configure<EmailOptions>(configuration.GetSection(EmailOptions.SectionName));
@@ -132,7 +136,20 @@ public static class DependencyInjection
         else
             services.AddSingleton<IEmailSender, LoggingEmailSender>();
 
-        services.AddSingleton<ISmsSender, LoggingSmsSender>();
+        var smsSection = configuration.GetSection(SmsOptions.SectionName);
+        services.Configure<SmsOptions>(smsSection);
+        var smsOpts = new SmsOptions();
+        smsSection.Bind(smsOpts);
+        if (smsOpts.IsTwilioConfigured)
+        {
+            services.AddHttpClient<ISmsSender, TwilioSmsSender>()
+                .AddStandardResilienceHandler();
+        }
+        else
+        {
+            services.AddSingleton<ISmsSender, LoggingSmsSender>();
+        }
+
         services.AddScoped<IOtpNotificationService, OtpNotificationService>();
 
         // ─── Blockchain ────────────────────────────────────────────────────────
@@ -159,8 +176,6 @@ public static class DependencyInjection
             .AddStandardResilienceHandler();
 
         // ─── External HTTP Clients (retry + circuit breaker + timeout) ─────────
-        // In-memory cache used to reuse the PayPal OAuth token across requests.
-        services.AddMemoryCache();
         services.AddHttpClient<IPayPalService, PayPalService>()
             .AddStandardResilienceHandler();
         services.AddHttpClient<IMonCashClient, MonCashClient>()

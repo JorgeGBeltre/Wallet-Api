@@ -22,7 +22,8 @@
     <PackageReference Include="Microsoft.Extensions.Http.Resilience" Version="10.7.0" />
     <PackageReference Include="NBitcoin" Version="10.0.7" />
     <PackageReference Include="Nethereum.Web3" Version="6.1.0" />
-    <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.2" />
+    <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.3" />
+    <PackageReference Include="System.Security.Cryptography.Pkcs" Version="10.0.14" />
     <PackageReference Include="StackExchange.Redis" Version="3.0.0" />
     <PackageReference Include="Solnet.Programs" Version="6.1.0" />
     <PackageReference Include="BCrypt.Net-Next" Version="4.2.0" />

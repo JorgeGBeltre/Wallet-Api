@@ -13,9 +13,8 @@ namespace WalletApp.Infrastructure.Blockchain
 {
     /// <summary>
     /// Background service that periodically polls for pending/broadcasting transactions,
-    /// queries the respective blockchain networks to update confirmation counts, and marks
-    /// transactions as Confirmed or Failed based on live on-chain results.
-    /// Handles timeouts (30 mins limit) and records confirmation timestamps.
+    /// queries the respective blockchain networks (both Mainnet and Testnet/Devnet) to update
+    /// confirmation counts, and marks transactions as Confirmed or Failed based on live on-chain results.
     /// </summary>
     public sealed class TransactionConfirmationProcessor : BackgroundService
     {
@@ -87,10 +86,17 @@ namespace WalletApp.Infrastructure.Blockchain
                     continue;
                 }
 
-                // Timeout check: 30 minutes
-                if (DateTime.UtcNow - tx.CreatedAt > TimeSpan.FromMinutes(30))
+                var net = (tx.BlockchainNetwork ?? string.Empty).Trim().ToUpperInvariant();
+                bool isBtc = net is "BTC" or "BTC_MAINNET" or "BTC_TESTNET";
+                bool isEth = net is "ETH" or "ETH_MAINNET" or "ETH_SEPOLIA" or "USDC_ETH";
+                bool isSol = net is "SOL" or "SOL_MAINNET" or "SOL_DEVNET" or "USDC_SOL";
+
+                // Bitcoin blocks average 10 min (~30-60+ min for 3 confirmations); allow 3 hours for BTC, 30 min for EVM/Solana.
+                var timeout = isBtc ? TimeSpan.FromHours(3) : TimeSpan.FromMinutes(30);
+                if (DateTime.UtcNow - tx.CreatedAt > timeout)
                 {
-                    _logger.LogWarning("Transaction {TxId} with hash {Hash} timed out after 30 minutes; marking as Failed.", tx.Id, tx.BlockchainTxHash);
+                    _logger.LogWarning("Transaction {TxId} with hash {Hash} timed out after {Minutes} minutes; marking as Failed.",
+                        tx.Id, tx.BlockchainTxHash, timeout.TotalMinutes);
                     tx.Status = TransactionStatus.Failed;
                     anyChanges = true;
                     continue;
@@ -102,21 +108,20 @@ namespace WalletApp.Infrastructure.Blockchain
                     bool isConfirmed = false;
                     bool isFailed = false;
 
-                    if (tx.BlockchainNetwork == "SOL_DEVNET")
+                    if (isSol)
                     {
                         (confirmations, isConfirmed, isFailed) = await solanaService.GetTransactionConfirmationsAsync(tx.BlockchainTxHash);
                     }
-                    else if (tx.BlockchainNetwork == "ETH_SEPOLIA")
+                    else if (isEth)
                     {
                         (confirmations, isConfirmed, isFailed) = await ethereumService.GetTransactionConfirmationsAsync(tx.BlockchainTxHash);
                     }
-                    else if (tx.BlockchainNetwork == "BTC_TESTNET")
+                    else if (isBtc)
                     {
                         (confirmations, isConfirmed, isFailed) = await bitcoinService.GetTransactionConfirmationsAsync(tx.BlockchainTxHash);
                     }
                     else
                     {
-                        // Network not supported for on-chain verification
                         continue;
                     }
 

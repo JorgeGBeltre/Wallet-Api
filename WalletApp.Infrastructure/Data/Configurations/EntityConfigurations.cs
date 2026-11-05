@@ -51,6 +51,8 @@ public sealed class OtpCodeConfiguration : IEntityTypeConfiguration<OtpCode>
         builder.Property(e => e.CodeHash).IsRequired();
         builder.Property(e => e.Purpose).HasConversion<string>().HasMaxLength(30).IsRequired();
         builder.Property(e => e.IpAddress).HasMaxLength(45);
+
+        builder.HasIndex(e => new { e.UserId, e.Purpose, e.ExpiresAt });
     }
 }
 
@@ -77,6 +79,10 @@ public sealed class TransactionConfiguration : IEntityTypeConfiguration<Transact
         builder.Property(e => e.MonCashStatus).HasMaxLength(30);
         builder.Property(e => e.HtgAmount).HasPrecision(20, 4);
         builder.Property(e => e.ExchangeRate).HasPrecision(20, 6);
+
+        builder.HasIndex(e => e.BlockchainTxHash);
+        builder.HasIndex(e => new { e.Status, e.CreatedAt });
+        builder.HasIndex(e => e.ToAddress);
     }
 }
 
@@ -96,6 +102,8 @@ public sealed class UserSessionConfiguration : IEntityTypeConfiguration<UserSess
         builder.Property(e => e.DeviceId).HasMaxLength(255);
         builder.Property(e => e.DeviceName).HasMaxLength(255);
         builder.Property(e => e.IpAddress).HasMaxLength(45);
+
+        builder.HasIndex(e => new { e.UserId, e.IsActive, e.ExpiresAt });
     }
 }
 
@@ -111,6 +119,9 @@ public sealed class AuditLogConfiguration : IEntityTypeConfiguration<AuditLog>
         builder.Property(e => e.ResourceId).HasMaxLength(255);
         builder.Property(e => e.IpAddress).HasMaxLength(45);
         builder.Property(e => e.Severity).HasMaxLength(20).HasDefaultValue("INFO");
+
+        builder.HasIndex(e => e.CreatedAt);
+        builder.HasIndex(e => new { e.UserId, e.CreatedAt });
     }
 }
 

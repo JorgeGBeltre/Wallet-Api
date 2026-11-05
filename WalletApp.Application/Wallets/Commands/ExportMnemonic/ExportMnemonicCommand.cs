@@ -3,6 +3,7 @@ using System.Text;
 using MediatR;
 using Microsoft.Extensions.Logging;
 using WalletApp.Application.DTOs;
+using WalletApp.Application.Interfaces;
 using WalletApp.Domain.Enums;
 using WalletApp.Domain.Interfaces;
 using WalletApp.Shared;
@@ -11,8 +12,8 @@ namespace WalletApp.Application.Wallets.Commands.ExportMnemonic;
 
 /// <summary>
 /// Reveals the user's real BIP39 recovery mnemonic. This is the wallet's master secret,
-/// so it is gated behind BOTH factors: the account password AND a fresh, single-purpose
-/// <see cref="OtpPurpose.MnemonicExport"/> OTP. Neither factor alone is sufficient.
+/// so it is gated behind BOTH factors: Factor 1 (account password or verified Google ID token)
+/// AND Factor 2 (a fresh, single-purpose <see cref="OtpPurpose.MnemonicExport"/> OTP).
 /// </summary>
 public sealed record ExportMnemonicCommand(Guid UserId, string Password, string Code)
     : IRequest<Result<MnemonicResponse>>;
@@ -25,19 +26,22 @@ internal sealed class ExportMnemonicCommandHandler
     private readonly IOtpService _otpService;
     private readonly IKeyVaultService _keyVaultService;
     private readonly ILogger<ExportMnemonicCommand> _logger;
+    private readonly IGoogleTokenValidator? _googleTokenValidator;
 
     public ExportMnemonicCommandHandler(
         IUserRepository userRepository,
         IArgon2Service argon2Service,
         IOtpService otpService,
         IKeyVaultService keyVaultService,
-        ILogger<ExportMnemonicCommand> logger)
+        ILogger<ExportMnemonicCommand> logger,
+        IGoogleTokenValidator? googleTokenValidator = null)
     {
         _userRepository = userRepository;
         _argon2Service = argon2Service;
         _otpService = otpService;
         _keyVaultService = keyVaultService;
         _logger = logger;
+        _googleTokenValidator = googleTokenValidator;
     }
 
     public async Task<Result<MnemonicResponse>> Handle(
@@ -47,10 +51,20 @@ internal sealed class ExportMnemonicCommandHandler
         if (user is null)
             return new Error("Auth.InvalidCredentials", "Invalid credentials or verification code.");
 
-        // Factor 1: password. Wrong password -> generic auth error, never proceed to OTP
-        // verification or decryption (avoids leaking which factor failed).
-        bool isPasswordCorrect = _argon2Service.VerifyPassword(request.Password, user.PasswordHash, user.PasswordSalt);
-        if (!isPasswordCorrect)
+        // Factor 1: password (or verified Google ID token for Google-linked accounts).
+        // Wrong Factor 1 -> generic auth error, never proceed to OTP verification or decryption.
+        bool isFactorOneValid = _argon2Service.VerifyPassword(request.Password, user.PasswordHash, user.PasswordSalt);
+        if (!isFactorOneValid &&
+            !string.IsNullOrWhiteSpace(user.GoogleId) &&
+            !string.IsNullOrWhiteSpace(request.Password) &&
+            _googleTokenValidator is not null)
+        {
+            var googlePayload = await _googleTokenValidator.ValidateAsync(request.Password, cancellationToken);
+            isFactorOneValid = googlePayload is not null &&
+                               string.Equals(googlePayload.Subject, user.GoogleId, StringComparison.Ordinal);
+        }
+
+        if (!isFactorOneValid)
             return new Error("Auth.InvalidCredentials", "Invalid credentials or verification code.");
 
         // Factor 2: a fresh OTP issued specifically for mnemonic export.

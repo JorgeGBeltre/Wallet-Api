@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using StackExchange.Redis;
 using WalletApp.Application.Interfaces;
 
 namespace WalletApp.API.Middleware;
@@ -6,7 +7,7 @@ namespace WalletApp.API.Middleware;
 /// <summary>
 /// Provides idempotency for unsafe (POST) requests carrying an "Idempotency-Key"
 /// header: the first response is cached and replayed on subsequent retries so the
-/// underlying financial operation never executes twice.
+/// underlying financial operation never executes twice across processes or replicas.
 /// </summary>
 public sealed class IdempotencyMiddleware
 {
@@ -31,24 +32,54 @@ public sealed class IdempotencyMiddleware
             return;
         }
 
-        var rawKey = keyValues.ToString();
+        var rawKey = keyValues.ToString().Trim();
         var userId = context.User?.FindFirst("sub")?.Value;
         var key = !string.IsNullOrEmpty(userId) ? $"{userId}:{rawKey}" : rawKey;
         var store = context.RequestServices.GetRequiredService<IIdempotencyStore>();
+        var redis = context.RequestServices.GetService<IConnectionMultiplexer>();
 
         var sem = _locks.GetOrAdd(key, _ => new SemaphoreSlim(1, 1));
-        var acquired = await sem.WaitAsync(TimeSpan.FromSeconds(15), context.RequestAborted);
-        if (!acquired)
+        var acquiredLocal = await sem.WaitAsync(TimeSpan.FromSeconds(15), context.RequestAborted);
+        if (!acquiredLocal)
         {
-            _logger.LogWarning("Timeout waiting for idempotency lock on key {Key}", key);
-            context.Response.StatusCode = StatusCodes.Status409Conflict;
-            context.Response.ContentType = "application/json";
-            await context.Response.WriteAsync("{\"error\":\"A request with this idempotency key is already in progress.\"}", context.RequestAborted);
+            await WriteConflictAsync(context, key);
             return;
         }
 
+        string? redisLockToken = null;
+        IDatabase? redisDb = null;
+        string redisLockKey = $"idem_lock:{key}";
+
         try
         {
+            if (redis is { IsConnected: true })
+            {
+                redisDb = redis.GetDatabase();
+                redisLockToken = Guid.NewGuid().ToString("N");
+                var acquiredRedis = await redisDb.StringSetAsync(
+                    redisLockKey,
+                    redisLockToken,
+                    TimeSpan.FromSeconds(30),
+                    When.NotExists);
+
+                if (!acquiredRedis)
+                {
+                    // Another replica is currently executing this idempotency key; check if it just finished.
+                    var alreadyCached = await store.TryGetAsync(key, context.RequestAborted);
+                    if (alreadyCached is not null)
+                    {
+                        context.Response.StatusCode = alreadyCached.StatusCode;
+                        context.Response.ContentType = alreadyCached.ContentType;
+                        await context.Response.WriteAsync(alreadyCached.Body, context.RequestAborted);
+                        return;
+                    }
+
+                    redisLockToken = null;
+                    await WriteConflictAsync(context, key);
+                    return;
+                }
+            }
+
             // Replay a previously cached response, if any.
             var cached = await store.TryGetAsync(key, context.RequestAborted);
             if (cached is not null)
@@ -97,11 +128,33 @@ public sealed class IdempotencyMiddleware
         }
         finally
         {
+            if (redisDb is not null && redisLockToken is not null)
+            {
+                try
+                {
+                    // Release lock only if we still own it
+                    const string unlockScript = "if redis.call('get', KEYS[1]) == ARGV[1] then return redis.call('del', KEYS[1]) else return 0 end";
+                    await redisDb.ScriptEvaluateAsync(unlockScript, new RedisKey[] { redisLockKey }, new RedisValue[] { redisLockToken });
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogWarning(ex, "Failed to release Redis idempotency lock for key {Key}", key);
+                }
+            }
+
             sem.Release();
             if (sem.CurrentCount > 0)
             {
                 _locks.TryRemove(key, out _);
             }
         }
+    }
+
+    private async Task WriteConflictAsync(HttpContext context, string key)
+    {
+        _logger.LogWarning("Concurrent idempotency conflict on key {Key}", key);
+        context.Response.StatusCode = StatusCodes.Status409Conflict;
+        context.Response.ContentType = "application/json";
+        await context.Response.WriteAsync("{\"error\":\"A request with this idempotency key is already in progress.\"}", context.RequestAborted);
     }
 }

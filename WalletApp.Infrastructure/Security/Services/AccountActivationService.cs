@@ -22,11 +22,22 @@ namespace WalletApp.Infrastructure.Security.Services
             if (user == null)
                 return false;
 
-            if (_options.RequireEmailVerification && !user.EmailVerified)
-                return false;
+            bool isInternalPhoneOnlyEmail = !string.IsNullOrWhiteSpace(user.Email) &&
+                                            user.Email.EndsWith("@walletapp.internal", StringComparison.OrdinalIgnoreCase);
 
-            if (_options.RequirePhoneVerification && !user.PhoneVerified)
-                return false;
+            if (isInternalPhoneOnlyEmail)
+            {
+                if (!user.PhoneVerified)
+                    return false;
+            }
+            else
+            {
+                if (_options.RequireEmailVerification && !user.EmailVerified)
+                    return false;
+
+                if (_options.RequirePhoneVerification && !user.PhoneVerified)
+                    return false;
+            }
 
             if (_options.RequireTermsAcceptance && !user.TermsAccepted)
                 return false;
@@ -42,11 +53,22 @@ namespace WalletApp.Infrastructure.Security.Services
             if (user == null)
                 return "SignupStarted";
 
-            if (_options.RequireEmailVerification && !user.EmailVerified)
-                return "EmailVerification";
+            bool isInternalPhoneOnlyEmail = !string.IsNullOrWhiteSpace(user.Email) &&
+                                            user.Email.EndsWith("@walletapp.internal", StringComparison.OrdinalIgnoreCase);
 
-            if (_options.RequirePhoneVerification && !user.PhoneVerified)
-                return "PhoneVerification";
+            if (isInternalPhoneOnlyEmail)
+            {
+                if (!user.PhoneVerified)
+                    return "PhoneVerification";
+            }
+            else
+            {
+                if (_options.RequireEmailVerification && !user.EmailVerified)
+                    return "EmailVerification";
+
+                if (_options.RequirePhoneVerification && !user.PhoneVerified)
+                    return "PhoneVerification";
+            }
 
             if (_options.RequireTermsAcceptance && !user.TermsAccepted)
                 return "TermsAcceptance";

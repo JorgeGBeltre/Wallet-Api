@@ -7,9 +7,8 @@ namespace WalletApp.Infrastructure.Security.Services
 {
     /// <summary>
     /// Validates Google OAuth ID tokens using <see cref="GoogleJsonWebSignature"/>, enforcing
-    /// audience validation against the configured web client id (Authentication:Google:ClientId).
-    /// A token minted for a different app (wrong audience) MUST be rejected — this is a
-    /// required security control, not an optional check.
+    /// audience validation against the configured web client id (Authentication:Google:ClientId)
+    /// and requiring EmailVerified == true.
     /// </summary>
     public class GoogleTokenValidator : IGoogleTokenValidator
     {
@@ -40,6 +39,12 @@ namespace WalletApp.Infrastructure.Security.Services
                 };
 
                 var payload = await GoogleJsonWebSignature.ValidateAsync(idToken, settings);
+                if (!payload.EmailVerified)
+                {
+                    _logger.LogWarning("Rejected Google ID token because EmailVerified is false for subject {Subject}.", payload.Subject);
+                    return null;
+                }
+
                 return new GoogleTokenPayload(payload.Subject, payload.Email, payload.Name);
             }
             catch (InvalidJwtException ex)

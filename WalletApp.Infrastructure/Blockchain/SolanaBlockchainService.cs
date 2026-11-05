@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Options;
+using Solnet.Programs;
 using Solnet.Rpc;
 using Solnet.Rpc.Builders;
 using Solnet.Wallet;
@@ -12,9 +13,13 @@ namespace WalletApp.Infrastructure.Blockchain
 {
     public class SolanaBlockchainService : ISolanaBlockchainService
     {
+        public const string MainnetUsdcMint = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
+
         private readonly IRpcClient _rpcClient;
         private readonly string? _rpcUrl;
         private readonly string? _usdcMint;
+        private readonly int _usdcDecimals;
+        private readonly bool _isMainnet;
 
         public SolanaBlockchainService(IOptions<BlockchainOptions> options)
         {
@@ -22,6 +27,8 @@ namespace WalletApp.Infrastructure.Blockchain
             var solanaOpts = options.Value.Solana;
             _rpcUrl = solanaOpts.RpcUrl;
             _usdcMint = solanaOpts.UsdcMint;
+            _usdcDecimals = solanaOpts.UsdcDecimals > 0 ? solanaOpts.UsdcDecimals : 6;
+            _isMainnet = solanaOpts.IsMainnet;
 
             if (!string.IsNullOrWhiteSpace(solanaOpts.RpcUrl))
             {
@@ -29,7 +36,7 @@ namespace WalletApp.Infrastructure.Blockchain
             }
             else
             {
-                var cluster = solanaOpts.Network.Equals("Mainnet", StringComparison.OrdinalIgnoreCase)
+                var cluster = solanaOpts.IsMainnet
                     ? Cluster.MainNet
                     : (solanaOpts.Network.Equals("Testnet", StringComparison.OrdinalIgnoreCase)
                         ? Cluster.TestNet
@@ -38,45 +45,108 @@ namespace WalletApp.Infrastructure.Blockchain
             }
         }
 
+        private string? ResolveUsdcMint()
+        {
+            if (!string.IsNullOrWhiteSpace(_usdcMint))
+                return _usdcMint;
+
+            return _isMainnet ? MainnetUsdcMint : null;
+        }
+
         public async Task<decimal> GetBalanceAsync(string publicKey)
         {
             var result = await _rpcClient.GetBalanceAsync(publicKey);
             if (result.WasSuccessful)
             {
-                return (decimal)result.Result.Value / 1_000_000_000m; // lamports to SOL
+                return (decimal)result.Result.Value / 1_000_000_000m;
             }
             return 0m;
         }
 
         public async Task<string> SendTransactionAsync(byte[] senderPrivateKey, string destinationAddress, decimal amountSol)
         {
-            // 1. Reconstruct Keypair
             var wallet = new Wallet(senderPrivateKey);
             var account = wallet.Account;
 
-            // 2. Get recent blockhash
             var blockHashResult = await _rpcClient.GetLatestBlockHashAsync();
             if (!blockHashResult.WasSuccessful)
             {
                 throw new Exception("Failed to fetch recent blockhash from Solana network.");
             }
 
-            // 3. Build Transaction
-            ulong lamports = (ulong)(amountSol * 1_000_000_000m);
+            ulong lamports = (ulong)Math.Round(amountSol * 1_000_000_000m, 0, MidpointRounding.AwayFromZero);
             var tx = new TransactionBuilder()
                 .SetRecentBlockHash(blockHashResult.Result.Value.Blockhash)
                 .SetFeePayer(account)
-                .AddInstruction(Solnet.Programs.SystemProgram.Transfer(account, new PublicKey(destinationAddress), lamports))
+                .AddInstruction(SystemProgram.Transfer(account, new PublicKey(destinationAddress), lamports))
                 .Build(account);
 
-            // 4. Broadcast
             var txResult = await _rpcClient.SendTransactionAsync(tx);
             if (!txResult.WasSuccessful)
             {
                 throw new Exception($"Solana transaction failed: {txResult.Reason}");
             }
 
-            return txResult.Result; // This is the transaction hash (signature)
+            return txResult.Result;
+        }
+
+        public async Task<string> SendUsdcAsync(byte[] senderPrivateKey, string destinationAddress, decimal amount)
+        {
+            if (senderPrivateKey == null || senderPrivateKey.Length == 0)
+                throw new ArgumentNullException(nameof(senderPrivateKey));
+            if (string.IsNullOrWhiteSpace(destinationAddress))
+                throw new ArgumentNullException(nameof(destinationAddress));
+            if (amount <= 0)
+                throw new ArgumentException("Amount must be greater than zero.", nameof(amount));
+
+            var mintStr = ResolveUsdcMint();
+            if (string.IsNullOrWhiteSpace(mintStr))
+                throw new InvalidOperationException("Solana USDC mint (Blockchain:Solana:UsdcMint) is not configured.");
+
+            var wallet = new Wallet(senderPrivateKey);
+            var senderAccount = wallet.Account;
+            var destinationOwner = new PublicKey(destinationAddress);
+            var mintPubKey = new PublicKey(mintStr);
+
+            var senderAta = AssociatedTokenAccountProgram.DeriveAssociatedTokenAccount(senderAccount.PublicKey, mintPubKey);
+            var destAta = AssociatedTokenAccountProgram.DeriveAssociatedTokenAccount(destinationOwner, mintPubKey);
+
+            ulong rawAmount = (ulong)Math.Round(amount * (decimal)Math.Pow(10, _usdcDecimals), 0, MidpointRounding.AwayFromZero);
+
+            var blockHashResult = await _rpcClient.GetLatestBlockHashAsync();
+            if (!blockHashResult.WasSuccessful)
+                throw new Exception("Failed to fetch recent blockhash from Solana network.");
+
+            var txBuilder = new TransactionBuilder()
+                .SetRecentBlockHash(blockHashResult.Result.Value.Blockhash)
+                .SetFeePayer(senderAccount);
+
+            // Automatically create the recipient's Associated Token Account if it does not exist yet
+            var destAccountInfo = await _rpcClient.GetAccountInfoAsync(destAta.Key);
+            if (!destAccountInfo.WasSuccessful || destAccountInfo.Result?.Value == null)
+            {
+                txBuilder.AddInstruction(
+                    AssociatedTokenAccountProgram.CreateAssociatedTokenAccount(
+                        senderAccount,
+                        destinationOwner,
+                        mintPubKey));
+            }
+
+            txBuilder.AddInstruction(
+                TokenProgram.TransferChecked(
+                    senderAta,
+                    destAta,
+                    rawAmount,
+                    _usdcDecimals,
+                    senderAccount,
+                    mintPubKey));
+
+            var signedTx = txBuilder.Build(senderAccount);
+            var txResult = await _rpcClient.SendTransactionAsync(signedTx);
+            if (!txResult.WasSuccessful)
+                throw new Exception($"Solana SPL USDC transaction failed: {txResult.Reason}");
+
+            return txResult.Result;
         }
 
         public async Task<bool> IsHealthyAsync()
@@ -100,7 +170,7 @@ namespace WalletApp.Infrastructure.Blockchain
 
             try
             {
-                var result = await _rpcClient.GetSignatureStatusesAsync(new System.Collections.Generic.List<string> { txHash }, searchTransactionHistory: true);
+                var result = await _rpcClient.GetSignatureStatusesAsync(new List<string> { txHash }, searchTransactionHistory: true);
                 if (result.WasSuccessful && result.Result?.Value != null && result.Result.Value.Count > 0)
                 {
                     var status = result.Result.Value[0];
@@ -108,12 +178,12 @@ namespace WalletApp.Infrastructure.Blockchain
                     {
                         if (status.Error != null)
                         {
-                            return (0, false, true); // Transaction failed
+                            return (0, false, true);
                         }
 
                         int confirmations = (int)(status.Confirmations ?? 0);
-                        bool isConfirmed = status.ConfirmationStatus == "finalized" || 
-                                           status.ConfirmationStatus == "confirmed" || 
+                        bool isConfirmed = status.ConfirmationStatus == "finalized" ||
+                                           status.ConfirmationStatus == "confirmed" ||
                                            confirmations >= 3;
 
                         return (confirmations, isConfirmed, false);
@@ -122,7 +192,7 @@ namespace WalletApp.Infrastructure.Blockchain
             }
             catch
             {
-                // In case of transient RPC connection failures, keep checking later
+                // Transient RPC failure; retry later
             }
 
             return (0, false, false);
@@ -135,7 +205,7 @@ namespace WalletApp.Infrastructure.Blockchain
                 return 0m;
             }
 
-            if (string.IsNullOrWhiteSpace(_rpcUrl))
+            if (string.IsNullOrWhiteSpace(_rpcUrl) && !_isMainnet)
             {
                 return 0m;
             }
@@ -152,7 +222,7 @@ namespace WalletApp.Infrastructure.Blockchain
             }
             catch
             {
-                // In case of transient RPC connection failures or parsing errors, degrade to zero.
+                // Degrade gracefully to zero
             }
 
             return 0m;
@@ -160,7 +230,7 @@ namespace WalletApp.Infrastructure.Blockchain
 
         public async Task<decimal> GetUsdcBalanceAsync(string ownerAddress)
         {
-            var mint = _usdcMint;
+            var mint = ResolveUsdcMint();
             if (string.IsNullOrWhiteSpace(mint))
             {
                 return 0m;
@@ -169,30 +239,17 @@ namespace WalletApp.Infrastructure.Blockchain
             return await GetTokenBalanceAsync(ownerAddress, mint);
         }
 
-        /// <summary>
-        /// Sums a set of already-scaled SPL token UI amounts (i.e. amounts divided by the mint's decimals,
-        /// as returned by the RPC node). Pure and independently testable without a live RPC connection.
-        /// </summary>
         public static decimal SumUiAmounts(IEnumerable<decimal> amounts)
         {
             if (amounts == null) return 0m;
             return amounts.Sum();
         }
 
-        /// <summary>
-        /// Converts a lamport amount into SOL. Pure and independently testable.
-        /// </summary>
         public static decimal LamportsToSol(long lamports)
         {
             return (decimal)lamports / 1_000_000_000m;
         }
 
-        /// <summary>
-        /// Estimates the network fee (in SOL) for a standard single-signature transfer. The base
-        /// network fee is a fixed 5000 lamports per signature, which is accurate for a standard
-        /// transfer, so no RPC call is required. Degrades to the same constant previously
-        /// hardcoded in WalletService on any error.
-        /// </summary>
         public Task<decimal> EstimateFeeAsync()
         {
             const long baseFeeLamports = 5000;

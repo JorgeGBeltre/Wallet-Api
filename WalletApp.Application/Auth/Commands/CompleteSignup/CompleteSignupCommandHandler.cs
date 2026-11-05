@@ -59,13 +59,27 @@ public sealed class CompleteSignupCommandHandler
         if (!string.IsNullOrWhiteSpace(request.SessionToken))
         {
             session = await _signupSessionRepository.GetByTokenAsync(request.SessionToken);
-            if (session != null)
-                user = await _userRepository.GetByIdAsync(session.UserId);
+            if (session is null || session.IsCompleted || session.ExpiresAt <= DateTime.UtcNow)
+            {
+                return new Error("Session.Expired", "Onboarding session is invalid, expired, or already completed.");
+            }
+
+            if (string.Equals(session.Step, "PHONE_REAUTH_REQUIRED", StringComparison.Ordinal))
+            {
+                return new Error("Auth.OtpRequired", "Phone verification code must be confirmed before completing sign-in.");
+            }
+
+            user = await _userRepository.GetByIdAsync(session.UserId);
         }
 
         if (user == null && !string.IsNullOrWhiteSpace(request.Email))
         {
             user = await _userRepository.GetByEmailAsync(request.Email.Trim().ToLowerInvariant());
+            // Security: never allow unauthenticated token issuance for an already-active user without a valid OTP-verified session.
+            if (user is not null && user.IsActive)
+            {
+                return new Error("Auth.AlreadyActive", "Account is already active. Please sign in with your credentials.");
+            }
         }
 
         if (user == null)
@@ -78,17 +92,22 @@ public sealed class CompleteSignupCommandHandler
                 $"Cannot activate wallet. Next required step is: {nextStep}");
         }
 
+        bool isFirstActivation = !user.WalletActivated;
+
         // Activate user and wallet
         user.AccountStatus = "ACTIVE";
         user.IsActive = true;
         user.WalletActivated = true;
-        user.WalletActivatedAt = DateTime.UtcNow;
+        user.WalletActivatedAt ??= DateTime.UtcNow;
         user.UpdatedAt = DateTime.UtcNow;
 
         _userRepository.Update(user);
 
-        // Generate HD Wallets for the newly activated user
-        await _walletService.CreateHdWalletsForUserAsync(user);
+        // Generate HD Wallets only when the user does not have wallets yet
+        if (user.Wallets is null || user.Wallets.Count == 0)
+        {
+            await _walletService.CreateHdWalletsForUserAsync(user);
+        }
 
         if (session != null)
         {
@@ -114,17 +133,19 @@ public sealed class CompleteSignupCommandHandler
         await _auditLogRepository.AddAsync(new AuditLog
         {
             UserId = user.Id,
-            Action = "WALLET_ACTIVATED",
+            Action = isFirstActivation ? "WALLET_ACTIVATED" : "PHONE_LOGIN_COMPLETED",
             IpAddress = request.IpAddress,
-            Metadata = $"Wallet activated and HD wallets created for user {user.Id}",
+            Metadata = isFirstActivation
+                ? $"Wallet activated and HD wallets created for user {user.Id}"
+                : $"Phone sign-in completed for user {user.Id}",
             Severity = "INFO",
             CreatedAt = DateTime.UtcNow
         });
 
         await _unitOfWork.SaveChangesAsync(cancellationToken);
 
-        // Deliver welcome email asynchronously if email is verified and not placeholder
-        if (user.EmailVerified && !user.Email.EndsWith("@walletapp.internal"))
+        // Deliver welcome email on first activation if email is verified and not internal placeholder
+        if (isFirstActivation && user.EmailVerified && !user.Email.EndsWith("@walletapp.internal", StringComparison.OrdinalIgnoreCase))
         {
             try
             {
@@ -139,7 +160,7 @@ public sealed class CompleteSignupCommandHandler
             }
         }
 
-        _logger.LogInformation("Account and Wallet activated successfully for user {UserId}", user.Id);
+        _logger.LogInformation("Account/Wallet session completed successfully for user {UserId}", user.Id);
 
         return new AuthResponse(
             Success: true,

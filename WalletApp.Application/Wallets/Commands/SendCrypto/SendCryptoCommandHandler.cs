@@ -1,3 +1,4 @@
+using System;
 using MediatR;
 using WalletApp.Application.DTOs;
 using WalletApp.Application.Interfaces;
@@ -28,8 +29,12 @@ internal sealed class SendCryptoCommandHandler : IRequestHandler<SendCryptoComma
 
     public async Task<Result<SendCryptoResponse>> Handle(SendCryptoCommand request, CancellationToken cancellationToken)
     {
+        var amlAssetKey = string.Equals(request.TokenSymbol, "USDC", StringComparison.OrdinalIgnoreCase)
+            ? "USDC"
+            : request.BlockchainNetwork;
+
         // 1. Validate AML limits and 24h velocity checks
-        var amlResult = await _amlService.ValidateTransactionAsync(request.UserId, request.Amount, request.BlockchainNetwork);
+        var amlResult = await _amlService.ValidateTransactionAsync(request.UserId, request.Amount, amlAssetKey);
         if (amlResult.IsFailure)
         {
             return amlResult.Error;
@@ -39,7 +44,8 @@ internal sealed class SendCryptoCommandHandler : IRequestHandler<SendCryptoComma
             request.BlockchainNetwork,
             request.ToAddress,
             request.Amount,
-            request.OtpCode);
+            request.OtpCode,
+            request.TokenSymbol);
 
         var response = await _walletService.SendCryptoAsync(request.UserId, sendRequest);
 
@@ -47,13 +53,17 @@ internal sealed class SendCryptoCommandHandler : IRequestHandler<SendCryptoComma
             return new Error("Crypto.SendFailed", response.ErrorMessage ?? "Send failed.");
 
         // 2. Log audit entry for crypto transfer
+        var assetLabel = string.IsNullOrWhiteSpace(request.TokenSymbol)
+            ? request.BlockchainNetwork
+            : $"{request.TokenSymbol.ToUpperInvariant()} on {request.BlockchainNetwork}";
+
         await _auditLogRepository.AddAsync(new AuditLog
         {
             UserId = request.UserId,
             Action = "CRYPTO_SENT",
             ResourceType = "Wallet",
             ResourceId = request.BlockchainNetwork,
-            Metadata = $"Sent {request.Amount} on {request.BlockchainNetwork} to {request.ToAddress}. Tx: {response.TransactionHash}",
+            Metadata = $"Sent {request.Amount} ({assetLabel}) to {request.ToAddress}. Tx: {response.TransactionHash}",
             Severity = "INFO",
             CreatedAt = DateTime.UtcNow
         });

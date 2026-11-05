@@ -1,6 +1,7 @@
 using MediatR;
 using WalletApp.Application.DTOs;
 using WalletApp.Application.Interfaces;
+using WalletApp.Domain.Interfaces;
 using FluentValidation;
 using WalletApp.Shared;
 
@@ -11,10 +12,23 @@ public sealed record AddCardCommand(Guid UserId, AddCardRequest CardData) : IReq
 internal sealed class AddCardCommandHandler : IRequestHandler<AddCardCommand, Result<CardDto>>
 {
     private readonly ICardService _cardService;
-    public AddCardCommandHandler(ICardService cardService) => _cardService = cardService;
+    private readonly ICardRepository _cardRepository;
+
+    public AddCardCommandHandler(ICardService cardService, ICardRepository cardRepository)
+    {
+        _cardService = cardService;
+        _cardRepository = cardRepository;
+    }
 
     public async Task<Result<CardDto>> Handle(AddCardCommand request, CancellationToken cancellationToken)
     {
+        if (!string.IsNullOrWhiteSpace(request.CardData.CardToken))
+        {
+            var existing = await _cardRepository.GetByTokenAsync(request.CardData.CardToken);
+            if (existing is not null)
+                return Result.Failure<CardDto>(new Error("Card.AlreadyExists", "This payment method token is already registered."));
+        }
+
         var card = await _cardService.AddCardAsync(request.UserId, request.CardData);
         return Result.Create(card);
     }

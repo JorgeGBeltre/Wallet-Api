@@ -5,6 +5,7 @@ using FluentAssertions;
 using Microsoft.Extensions.Logging;
 using Moq;
 using WalletApp.Application.DTOs;
+using WalletApp.Application.Interfaces;
 using WalletApp.Application.Payments.Commands.ProcessPayment;
 using WalletApp.Application.Payments.Commands.TokenizeNfcCard;
 using WalletApp.Domain.Entities;
@@ -45,7 +46,6 @@ public class NfcPaymentTests
     [Fact]
     public async Task ProcessPaymentCommandHandler_WithExistingIdempotencyKey_ReturnsExistingTransaction()
     {
-        // Arrange
         var userId = Guid.NewGuid();
         var idempotencyKey = "idem_key_12345";
         var existingTx = new PaymentTransaction
@@ -84,10 +84,8 @@ public class NfcPaymentTests
             },
             idempotencyKey);
 
-        // Act
         var result = await handler.Handle(command, CancellationToken.None);
 
-        // Assert
         result.IsSuccess.Should().BeTrue();
         result.Value.TransactionReference.Should().Be("TX-EXISTING-123");
         result.Value.Status.Should().Be("COMPLETED");
@@ -95,13 +93,60 @@ public class NfcPaymentTests
     }
 
     [Fact]
-    public async Task ProcessPaymentCommandHandler_SuccessfulAuthorization_UpdatesStatusToCompleted()
+    public async Task ProcessPaymentCommandHandler_WhenTokenBelongsToAnotherUser_ReturnsForbidden()
     {
-        // Arrange
+        var attackerId = Guid.NewGuid();
+        var victimId = Guid.NewGuid();
+
+        var txRepoMock = new Mock<IPaymentTransactionRepository>();
+        var paymentMethodRepoMock = new Mock<IPaymentMethodRepository>();
+        var cardRepoMock = new Mock<ICardRepository>();
+        cardRepoMock.Setup(r => r.GetByTokenAsync("pm_victim_card"))
+            .ReturnsAsync(new Card { UserId = victimId, CardToken = "pm_victim_card", Last4Digits = "4242" });
+
+        var paymentProviderMock = new Mock<IPaymentProvider>();
+        var unitOfWorkMock = new Mock<IUnitOfWork>();
+        var loggerMock = new Mock<ILogger<ProcessPaymentCommandHandler>>();
+
+        var handler = new ProcessPaymentCommandHandler(
+            paymentProviderMock.Object,
+            txRepoMock.Object,
+            unitOfWorkMock.Object,
+            loggerMock.Object,
+            paymentMethodRepoMock.Object,
+            cardRepoMock.Object);
+
+        var command = new ProcessPaymentCommand(
+            attackerId,
+            new CreatePaymentRequest
+            {
+                Amount = 50.00m,
+                Currency = "USD",
+                PaymentToken = "pm_victim_card"
+            },
+            null);
+
+        var result = await handler.Handle(command, CancellationToken.None);
+
+        result.IsFailure.Should().BeTrue();
+        result.Error.Code.Should().Be("Payment.Forbidden");
+        paymentProviderMock.Verify(p => p.AuthorizeAsync(It.IsAny<PaymentAuthorizationRequest>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task ProcessPaymentCommandHandler_SuccessfulAuthorization_UpdatesStatusAndCreditsLedger()
+    {
         var userId = Guid.NewGuid();
         var txRepoMock = new Mock<IPaymentTransactionRepository>();
         txRepoMock.Setup(r => r.GetByIdempotencyKeyAsync(It.IsAny<string>()))
             .ReturnsAsync((PaymentTransaction?)null);
+
+        var cardRepoMock = new Mock<ICardRepository>();
+        cardRepoMock.Setup(r => r.GetByTokenAsync("tok_visa_nfc"))
+            .ReturnsAsync(new Card { UserId = userId, CardToken = "tok_visa_nfc", Last4Digits = "4242" });
+
+        var paymentMethodRepoMock = new Mock<IPaymentMethodRepository>();
+        var ledgerMock = new Mock<ILedgerService>();
 
         var paymentProviderMock = new Mock<IPaymentProvider>();
         paymentProviderMock.Setup(p => p.ProviderName).Returns("Stripe");
@@ -122,7 +167,10 @@ public class NfcPaymentTests
             paymentProviderMock.Object,
             txRepoMock.Object,
             unitOfWorkMock.Object,
-            loggerMock.Object);
+            loggerMock.Object,
+            paymentMethodRepoMock.Object,
+            cardRepoMock.Object,
+            ledgerMock.Object);
 
         var command = new ProcessPaymentCommand(
             userId,
@@ -135,19 +183,23 @@ public class NfcPaymentTests
             },
             null);
 
-        // Act
         var result = await handler.Handle(command, CancellationToken.None);
 
-        // Assert
         result.IsSuccess.Should().BeTrue();
         result.Value.Status.Should().Be("COMPLETED");
         result.Value.ProviderTransactionId.Should().Be("pi_stripe_live_789");
+        ledgerMock.Verify(l => l.CreditAsync(
+            userId,
+            "USD",
+            50.00m,
+            "CARD_PAYMENT",
+            "pi_stripe_live_789",
+            It.IsAny<string?>()), Times.Once);
     }
 
     [Fact]
     public async Task TokenizeNfcCardCommandHandler_Success_CreatesPaymentMethodAndCard()
     {
-        // Arrange
         var userId = Guid.NewGuid();
         var tokenizationServiceMock = new Mock<ITokenizationService>();
         tokenizationServiceMock.Setup(s => s.TokenizeAsync(It.IsAny<CardTokenizationRequest>(), It.IsAny<CancellationToken>()))
@@ -187,10 +239,8 @@ public class NfcPaymentTests
 
         var command = new TokenizeNfcCardCommand(userId, req, "127.0.0.1");
 
-        // Act
         var result = await handler.Handle(command, CancellationToken.None);
 
-        // Assert
         result.IsSuccess.Should().BeTrue();
         result.Value.PaymentToken.Should().Be("pm_token_nfc_123");
         result.Value.Last4.Should().Be("4242");

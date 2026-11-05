@@ -5,6 +5,7 @@ using FluentValidation;
 using MediatR;
 using Microsoft.Extensions.Logging;
 using WalletApp.Application.DTOs;
+using WalletApp.Application.Interfaces;
 using WalletApp.Domain.Entities;
 using WalletApp.Domain.Enums;
 using WalletApp.Domain.Interfaces;
@@ -24,17 +25,26 @@ public sealed class ProcessPaymentCommandHandler : IRequestHandler<ProcessPaymen
     private readonly IPaymentTransactionRepository _transactionRepository;
     private readonly IUnitOfWork _unitOfWork;
     private readonly ILogger<ProcessPaymentCommandHandler> _logger;
+    private readonly IPaymentMethodRepository? _paymentMethodRepository;
+    private readonly ICardRepository? _cardRepository;
+    private readonly ILedgerService? _ledgerService;
 
     public ProcessPaymentCommandHandler(
         IPaymentProvider paymentProvider,
         IPaymentTransactionRepository transactionRepository,
         IUnitOfWork unitOfWork,
-        ILogger<ProcessPaymentCommandHandler> logger)
+        ILogger<ProcessPaymentCommandHandler> logger,
+        IPaymentMethodRepository? paymentMethodRepository = null,
+        ICardRepository? cardRepository = null,
+        ILedgerService? ledgerService = null)
     {
         _paymentProvider = paymentProvider;
         _transactionRepository = transactionRepository;
         _unitOfWork = unitOfWork;
         _logger = logger;
+        _paymentMethodRepository = paymentMethodRepository;
+        _cardRepository = cardRepository;
+        _ledgerService = ledgerService;
     }
 
     public async Task<Result<PaymentResponseDto>> Handle(ProcessPaymentCommand command, CancellationToken cancellationToken)
@@ -48,14 +58,43 @@ public sealed class ProcessPaymentCommandHandler : IRequestHandler<ProcessPaymen
             var existingTx = await _transactionRepository.GetByIdempotencyKeyAsync(idempotencyKey);
             if (existingTx != null)
             {
+                if (existingTx.UserId != command.UserId)
+                {
+                    return new Error("Payment.Forbidden", "Idempotency key belongs to another user.");
+                }
+
                 _logger.LogInformation("Idempotent payment request detected for key {IdempotencyKey}", idempotencyKey);
                 return Result.Create(MapToDto(existingTx));
             }
         }
 
+        // 2. Enforce ownership of the payment/card token when repositories are wired
+        if (_paymentMethodRepository is not null || _cardRepository is not null)
+        {
+            var savedMethod = _paymentMethodRepository is not null
+                ? await _paymentMethodRepository.GetByTokenAsync(req.PaymentToken)
+                : null;
+            var savedCard = _cardRepository is not null
+                ? await _cardRepository.GetByTokenAsync(req.PaymentToken)
+                : null;
+
+            if ((savedMethod is not null && savedMethod.UserId != command.UserId) ||
+                (savedCard is not null && savedCard.UserId != command.UserId))
+            {
+                _logger.LogWarning("User {UserId} attempted to charge foreign payment token.", command.UserId);
+                return new Error("Payment.Forbidden", "The specified payment method does not belong to the authenticated user.");
+            }
+
+            if (_paymentMethodRepository is not null && _cardRepository is not null &&
+                savedMethod is null && savedCard is null)
+            {
+                return new Error("Payment.MethodNotFound", "Payment method is not registered for this account.");
+            }
+        }
+
         var txRef = !string.IsNullOrEmpty(req.OrderId) ? req.OrderId : $"TX-{Guid.NewGuid():N}"[..18].ToUpperInvariant();
 
-        // 2. Initialize PaymentTransaction in Created state
+        // 3. Initialize PaymentTransaction in Created state
         var transaction = new PaymentTransaction
         {
             UserId = command.UserId,
@@ -72,7 +111,7 @@ public sealed class ProcessPaymentCommandHandler : IRequestHandler<ProcessPaymen
         await _transactionRepository.AddAsync(transaction);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
 
-        // 3. Transition to AuthorizationPending
+        // 4. Transition to AuthorizationPending
         transaction.TransitionTo(PaymentTransactionStatus.AuthorizationPending);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
 
@@ -84,7 +123,7 @@ public sealed class ProcessPaymentCommandHandler : IRequestHandler<ProcessPaymen
             transaction.Currency,
             transaction.Provider);
 
-        // 4. Invoke authorized payment gateway
+        // 5. Invoke authorized payment gateway
         var authRequest = new PaymentAuthorizationRequest(
             UserId: command.UserId,
             TransactionReference: transaction.TransactionReference,
@@ -101,6 +140,24 @@ public sealed class ProcessPaymentCommandHandler : IRequestHandler<ProcessPaymen
         {
             transaction.ProviderTransactionId = authResult.ProviderTransactionId;
             transaction.TransitionTo(PaymentTransactionStatus.Completed);
+            await _unitOfWork.SaveChangesAsync(cancellationToken);
+
+            // Credit internal user ledger idempotently using ProviderTransactionId so Stripe webhooks never double-credit
+            if (_ledgerService is not null)
+            {
+                var ledgerRef = !string.IsNullOrWhiteSpace(transaction.ProviderTransactionId)
+                    ? transaction.ProviderTransactionId
+                    : transaction.TransactionReference;
+
+                await _ledgerService.CreditAsync(
+                    command.UserId,
+                    transaction.Currency,
+                    transaction.Amount,
+                    "CARD_PAYMENT",
+                    ledgerRef,
+                    req.Description ?? $"Card payment {transaction.TransactionReference}");
+            }
+
             _logger.LogInformation(
                 "Payment transaction {TxRef} completed successfully with ProviderTxId: {ProviderTxId}",
                 transaction.TransactionReference,
@@ -109,13 +166,13 @@ public sealed class ProcessPaymentCommandHandler : IRequestHandler<ProcessPaymen
         else
         {
             transaction.TransitionTo(PaymentTransactionStatus.Declined, authResult.ErrorMessage ?? "Authorization declined.");
+            await _unitOfWork.SaveChangesAsync(cancellationToken);
+
             _logger.LogWarning(
                 "Payment transaction {TxRef} declined. Reason: {Reason}",
                 transaction.TransactionReference,
                 transaction.FailureReason);
         }
-
-        await _unitOfWork.SaveChangesAsync(cancellationToken);
 
         return Result.Create(MapToDto(transaction));
     }

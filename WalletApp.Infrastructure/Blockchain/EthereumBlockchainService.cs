@@ -10,6 +10,7 @@ namespace WalletApp.Infrastructure.Blockchain
 {
     public class EthereumBlockchainService : IEthereumBlockchainService
     {
+        public const string MainnetUsdcContract = "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48";
         private readonly BlockchainOptions _options;
 
         public EthereumBlockchainService(IOptions<BlockchainOptions> options)
@@ -17,10 +18,17 @@ namespace WalletApp.Infrastructure.Blockchain
             _options = options?.Value ?? throw new ArgumentNullException(nameof(options));
         }
 
+        private string? ResolveUsdcContract()
+        {
+            if (!string.IsNullOrWhiteSpace(_options.Ethereum.UsdcContract))
+                return _options.Ethereum.UsdcContract;
+
+            return _options.Ethereum.IsMainnet ? MainnetUsdcContract : null;
+        }
+
         public async Task<bool> IsHealthyAsync()
         {
             var rpcUrl = _options.Ethereum.RpcUrl;
-            // Unconfigured (empty) or the documented sample placeholder -> not connected.
             if (string.IsNullOrWhiteSpace(rpcUrl) || rpcUrl.Contains("your-api-key"))
                 return false;
 
@@ -70,13 +78,48 @@ namespace WalletApp.Infrastructure.Blockchain
             var web3 = new Web3(account, rpcUrl);
 
             var transactionService = web3.Eth.GetEtherTransferService();
-            // Send the transaction and return the hash immediately without waiting for confirmation
             var txHash = await transactionService.TransferEtherAsync(destinationAddress, amount);
-            
+
             if (string.IsNullOrWhiteSpace(txHash))
             {
                 throw new Exception("Ethereum transaction broadcast did not return a transaction hash.");
             }
+
+            return txHash;
+        }
+
+        public async Task<string> SendUsdcAsync(byte[] senderPrivateKey, string destinationAddress, decimal amount)
+        {
+            if (senderPrivateKey == null || senderPrivateKey.Length == 0)
+                throw new ArgumentNullException(nameof(senderPrivateKey));
+            if (string.IsNullOrWhiteSpace(destinationAddress))
+                throw new ArgumentNullException(nameof(destinationAddress));
+            if (amount <= 0)
+                throw new ArgumentException("Amount must be greater than zero.", nameof(amount));
+
+            var rpcUrl = _options.Ethereum.RpcUrl;
+            if (string.IsNullOrWhiteSpace(rpcUrl))
+                throw new InvalidOperationException("Ethereum RPC URL is not configured.");
+
+            var contract = ResolveUsdcContract();
+            if (string.IsNullOrWhiteSpace(contract))
+                throw new InvalidOperationException("Ethereum USDC contract address (Blockchain:Ethereum:UsdcContract) is not configured.");
+
+            int decimals = _options.Ethereum.UsdcDecimals > 0 ? _options.Ethereum.UsdcDecimals : 6;
+            BigInteger rawAmount = ScaleToBaseUnits(amount, decimals);
+
+            var hexKey = Nethereum.Hex.HexConvertors.Extensions.HexByteConvertorExtensions.ToHex(senderPrivateKey);
+            var account = new Account(hexKey);
+            var web3 = new Web3(account, rpcUrl);
+
+            var erc20Service = web3.Eth.ERC20.GetContractService(contract);
+            var senderBalance = await erc20Service.BalanceOfQueryAsync(account.Address);
+            if (senderBalance < rawAmount)
+                throw new InvalidOperationException("Insufficient USDC balance on Ethereum wallet.");
+
+            var txHash = await erc20Service.TransferRequestAsync(destinationAddress, rawAmount);
+            if (string.IsNullOrWhiteSpace(txHash))
+                throw new Exception("Ethereum ERC-20 USDC broadcast did not return a transaction hash.");
 
             return txHash;
         }
@@ -98,17 +141,17 @@ namespace WalletApp.Infrastructure.Blockchain
                 var receipt = await web3.Eth.Transactions.GetTransactionReceipt.SendRequestAsync(txHash);
                 if (receipt == null)
                 {
-                    return (0, false, false); // Pending/not mined yet
+                    return (0, false, false);
                 }
 
                 if (receipt.Status == null || receipt.Status.Value == 0)
                 {
-                    return (0, false, true); // Transaction failed
+                    return (0, false, true);
                 }
 
                 var currentBlock = await web3.Eth.Blocks.GetBlockNumber.SendRequestAsync();
                 int confirmations = (int)(currentBlock.Value - receipt.BlockNumber.Value + 1);
-                
+
                 if (confirmations < 0) confirmations = 0;
 
                 bool isConfirmed = confirmations >= 3;
@@ -116,7 +159,7 @@ namespace WalletApp.Infrastructure.Blockchain
             }
             catch
             {
-                // In case of transient RPC connection failures, retry later
+                // Transient RPC failure; retry later
             }
 
             return (0, false, false);
@@ -144,7 +187,7 @@ namespace WalletApp.Infrastructure.Blockchain
             }
             catch
             {
-                // In case of transient RPC connection failures or contract errors, degrade to zero.
+                // Degrade gracefully to zero
             }
 
             return 0m;
@@ -152,7 +195,7 @@ namespace WalletApp.Infrastructure.Blockchain
 
         public async Task<decimal> GetUsdcBalanceAsync(string ownerAddress)
         {
-            var contract = _options.Ethereum.UsdcContract;
+            var contract = ResolveUsdcContract();
             if (string.IsNullOrWhiteSpace(contract))
             {
                 return 0m;
@@ -161,30 +204,23 @@ namespace WalletApp.Infrastructure.Blockchain
             return await GetTokenBalanceAsync(ownerAddress, contract, _options.Ethereum.UsdcDecimals);
         }
 
-        /// <summary>
-        /// Scales a raw ERC-20 base-unit balance (as returned on-chain) into a decimal
-        /// human-readable amount, e.g. 12_340_000 with 6 decimals => 12.34.
-        /// Pure and independently testable without a live RPC connection.
-        /// </summary>
         public static decimal ScaleFromBaseUnits(BigInteger raw, int decimals)
         {
             return (decimal)raw / (decimal)BigInteger.Pow(10, decimals);
         }
 
-        /// <summary>
-        /// Computes the ETH fee for a transfer given a gas price (in wei) and gas limit.
-        /// Pure and independently testable without a live RPC connection.
-        /// </summary>
+        public static BigInteger ScaleToBaseUnits(decimal amount, int decimals)
+        {
+            decimal multiplier = (decimal)BigInteger.Pow(10, decimals);
+            decimal scaled = Math.Round(amount * multiplier, 0, MidpointRounding.AwayFromZero);
+            return new BigInteger(scaled);
+        }
+
         public static decimal ComputeEthFee(BigInteger gasPriceWei, int gasLimit = 21000)
         {
             return Web3.Convert.FromWei(gasPriceWei * gasLimit);
         }
 
-        /// <summary>
-        /// Estimates the network fee (in ETH) for a standard transfer based on the current gas
-        /// price. Degrades to the same constant previously hardcoded in WalletService if the RPC
-        /// is unconfigured or unreachable, so behavior is never worse than before.
-        /// </summary>
         public async Task<decimal> EstimateFeeAsync()
         {
             const decimal fallbackFee = 0.00012m;
@@ -203,7 +239,7 @@ namespace WalletApp.Infrastructure.Blockchain
             }
             catch
             {
-                // In case of transient RPC connection failures, degrade to the safe fallback.
+                // Degrade to safe fallback
             }
 
             return fallbackFee;

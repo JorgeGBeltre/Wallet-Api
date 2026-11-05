@@ -21,6 +21,18 @@ namespace WalletApp.Application.Services
             if (amount <= 0 || string.IsNullOrWhiteSpace(reference))
                 return false;
 
+            if (_ledgerRepository is ILedgerLockRepository lockedRepo)
+            {
+                return await lockedRepo.ExecuteWithAccountLockAsync(
+                    userId, currency, () => CreditCoreAsync(userId, currency, amount, entryType, reference, description));
+            }
+
+            return await CreditCoreAsync(userId, currency, amount, entryType, reference, description);
+        }
+
+        private async Task<bool> CreditCoreAsync(
+            Guid userId, string currency, decimal amount, string entryType, string reference, string? description)
+        {
             // Idempotency: never credit the same external reference twice.
             if (await _ledgerRepository.ExistsByReferenceAsync(reference))
                 return false;
@@ -44,6 +56,18 @@ namespace WalletApp.Application.Services
             if (amount <= 0 || string.IsNullOrWhiteSpace(reference))
                 return false;
 
+            if (_ledgerRepository is ILedgerLockRepository lockedRepo)
+            {
+                return await lockedRepo.ExecuteWithAccountLockAsync(
+                    userId, currency, () => DebitCoreAsync(userId, currency, amount, entryType, reference, description));
+            }
+
+            return await DebitCoreAsync(userId, currency, amount, entryType, reference, description);
+        }
+
+        private async Task<bool> DebitCoreAsync(
+            Guid userId, string currency, decimal amount, string entryType, string reference, string? description)
+        {
             // Idempotency: never apply the same external reference twice (e.g. a refund id).
             if (await _ledgerRepository.ExistsByReferenceAsync(reference))
                 return false;

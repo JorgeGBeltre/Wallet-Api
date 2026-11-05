@@ -28,13 +28,9 @@ public class AdminService : IAdminService
     {
         (page, pageSize) = PagedResult<AdminUserDto>.Normalize(page, pageSize);
 
-        var users = (await _userRepository.GetAllAsync()).ToList();
-        var total = users.Count;
+        var (users, total) = await _userRepository.GetPagedAsync(page, pageSize);
 
         var items = users
-            .OrderByDescending(u => u.CreatedAt)
-            .Skip((page - 1) * pageSize)
-            .Take(pageSize)
             .Select(u => new AdminUserDto(
                 u.Id,
                 u.Email,
@@ -78,7 +74,12 @@ public class AdminService : IAdminService
         var user = await _userRepository.GetByIdAsync(userId);
         if (user is null) return false;
 
-        user.KycStatus = request.KycStatus.ToUpperInvariant();
+        var normalized = request.KycStatus?.Trim().ToUpperInvariant() ?? "PENDING";
+        // Normalize legacy "VERIFIED" status to canonical "APPROVED" expected by KycEnforcementBehavior & AccountActivationService.
+        if (normalized == "VERIFIED")
+            normalized = "APPROVED";
+
+        user.KycStatus = normalized;
         _userRepository.Update(user);
         await _unitOfWork.SaveChangesAsync();
         return true;
@@ -88,13 +89,9 @@ public class AdminService : IAdminService
     {
         (page, pageSize) = PagedResult<AuditLogDto>.Normalize(page, pageSize);
 
-        var logs = (await _auditLogRepository.GetAllAsync()).ToList();
-        var total = logs.Count;
+        var (logs, total) = await _auditLogRepository.GetPagedAsync(page, pageSize);
 
         var items = logs
-            .OrderByDescending(a => a.CreatedAt)
-            .Skip((page - 1) * pageSize)
-            .Take(pageSize)
             .Select(a => new AuditLogDto(
                 a.Id,
                 a.UserId,

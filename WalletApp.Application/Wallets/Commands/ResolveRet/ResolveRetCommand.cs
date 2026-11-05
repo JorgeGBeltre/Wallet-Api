@@ -1,6 +1,9 @@
+using System;
+using System.Linq;
 using MediatR;
 using WalletApp.Application.DTOs;
 using WalletApp.Application.Interfaces;
+using WalletApp.Domain.Entities;
 using WalletApp.Domain.Interfaces;
 using WalletApp.Shared;
 
@@ -42,7 +45,7 @@ internal sealed class ResolveRetCommandHandler
         if (recipientId == request.RequesterId)
             return new Error("Ret.SelfTransfer", "You cannot send funds to yourself.");
 
-        var wallet = await _walletRepository.GetPrimaryWalletAsync(recipientId.Value, request.BlockchainNetwork);
+        var wallet = await FindMatchingWalletAsync(recipientId.Value, request.BlockchainNetwork);
         if (wallet is null)
             return new Error("Ret.NoWalletForNetwork", $"The recipient has no {request.BlockchainNetwork} wallet.");
 
@@ -52,5 +55,35 @@ internal sealed class ResolveRetCommandHandler
             wallet.PublicAddress,
             wallet.BlockchainNetwork,
             recipient?.FullName ?? "WalletApp user");
+    }
+
+    private async Task<Wallet?> FindMatchingWalletAsync(Guid userId, string requestedNetwork)
+    {
+        var direct = await _walletRepository.GetPrimaryWalletAsync(userId, requestedNetwork);
+        if (direct is not null)
+            return direct;
+
+        var upper = (requestedNetwork ?? string.Empty).Trim().ToUpperInvariant();
+        var userWallets = await _walletRepository.GetByUserIdAsync(userId);
+
+        if (upper is "ETH" or "ETH_MAINNET" or "ETH_SEPOLIA" or "USDC_ETH")
+        {
+            return userWallets.FirstOrDefault(w => w.IsPrimary &&
+                (w.BlockchainNetwork.StartsWith("ETH", StringComparison.OrdinalIgnoreCase)));
+        }
+
+        if (upper is "SOL" or "SOL_MAINNET" or "SOL_DEVNET" or "USDC_SOL")
+        {
+            return userWallets.FirstOrDefault(w => w.IsPrimary &&
+                (w.BlockchainNetwork.StartsWith("SOL", StringComparison.OrdinalIgnoreCase)));
+        }
+
+        if (upper is "BTC" or "BTC_MAINNET" or "BTC_TESTNET")
+        {
+            return userWallets.FirstOrDefault(w => w.IsPrimary &&
+                (w.BlockchainNetwork.StartsWith("BTC", StringComparison.OrdinalIgnoreCase)));
+        }
+
+        return null;
     }
 }

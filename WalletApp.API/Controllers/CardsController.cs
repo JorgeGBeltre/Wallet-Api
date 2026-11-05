@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Mvc;
 using System.Security.Claims;
 using WalletApp.Application.Cards.Commands.AddCard;
 using WalletApp.Application.Cards.Commands.DeleteCard;
+using WalletApp.Application.Cards.Commands.SetDefaultCard;
 using WalletApp.Application.Cards.Queries.GetCards;
 using WalletApp.Application.DTOs;
 
@@ -32,6 +33,13 @@ public sealed class CardsController : ControllerBase
     {
         var result = await _sender.Send(new AddCardCommand(CurrentUserId, request), ct);
         return result.IsSuccess ? CreatedAtAction(nameof(GetCards), result.Value) : BadRequest(result.Error);
+    }
+
+    [HttpPatch("{cardId:guid}/default")]
+    public async Task<IActionResult> SetDefaultCard(Guid cardId, CancellationToken ct)
+    {
+        var result = await _sender.Send(new SetDefaultCardCommand(CurrentUserId, cardId), ct);
+        return result.IsSuccess ? Ok() : NotFound(result.Error);
     }
 
     [HttpDelete("{cardId:guid}")]

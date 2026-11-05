@@ -9,6 +9,7 @@ namespace WalletApp.Domain.Interfaces
     {
         Task<IEnumerable<Card>> GetByUserIdAsync(Guid userId);
         Task<Card?> GetDefaultCardAsync(Guid userId);
+        Task<Card?> GetByTokenAsync(string cardToken);
         Task ClearDefaultAsync(Guid userId);
     }
 }

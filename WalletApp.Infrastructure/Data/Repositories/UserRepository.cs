@@ -1,3 +1,6 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
 using WalletApp.Domain.Entities;
@@ -11,11 +14,22 @@ namespace WalletApp.Infrastructure.Data.Repositories
         {
         }
 
+        public override async Task<User?> GetByIdAsync(Guid id)
+        {
+            return await _context.Users
+                .Include(u => u.Wallets)
+                .Include(u => u.UserRoles)
+                    .ThenInclude(ur => ur.Role)
+                .FirstOrDefaultAsync(u => u.Id == id);
+        }
+
         public async Task<User?> GetByEmailAsync(string email)
         {
             var lowerEmail = email.ToLowerInvariant();
             return await _context.Users
                 .Include(u => u.Wallets)
+                .Include(u => u.UserRoles)
+                    .ThenInclude(ur => ur.Role)
                 .FirstOrDefaultAsync(u => u.Email.ToLower() == lowerEmail);
         }
 
@@ -24,6 +38,8 @@ namespace WalletApp.Infrastructure.Data.Repositories
             var trimmedPhone = phone.Trim();
             return await _context.Users
                 .Include(u => u.Wallets)
+                .Include(u => u.UserRoles)
+                    .ThenInclude(ur => ur.Role)
                 .FirstOrDefaultAsync(u => u.Phone == trimmedPhone);
         }
 
@@ -31,6 +47,8 @@ namespace WalletApp.Infrastructure.Data.Repositories
         {
             return await _context.Users
                 .Include(u => u.Wallets)
+                .Include(u => u.UserRoles)
+                    .ThenInclude(ur => ur.Role)
                 .FirstOrDefaultAsync(u => u.GoogleId == googleId);
         }
 
@@ -38,7 +56,24 @@ namespace WalletApp.Infrastructure.Data.Repositories
         {
             return await _context.Users
                 .Include(u => u.Wallets)
+                .Include(u => u.UserRoles)
+                    .ThenInclude(ur => ur.Role)
                 .FirstOrDefaultAsync(u => u.GoogleSubject == googleSubject);
+        }
+
+        public async Task<(IReadOnlyList<User> Items, int TotalCount)> GetPagedAsync(int page, int pageSize)
+        {
+            page = Math.Max(1, page);
+            pageSize = Math.Clamp(pageSize, 1, 100);
+
+            var query = _context.Users.AsNoTracking().OrderByDescending(u => u.CreatedAt);
+            var totalCount = await query.CountAsync();
+            var items = await query
+                .Skip((page - 1) * pageSize)
+                .Take(pageSize)
+                .ToListAsync();
+
+            return (items, totalCount);
         }
     }
 }

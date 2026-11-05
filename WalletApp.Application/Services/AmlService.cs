@@ -82,10 +82,10 @@ public class AmlService : IAmlService
     {
         if (string.IsNullOrWhiteSpace(network)) return "USDC";
         var upper = network.ToUpperInvariant();
+        if (upper.Contains("USDC")) return "USDC";
         if (upper.Contains("BTC")) return "BTC";
         if (upper.Contains("ETH") || upper.Contains("SEPOLIA")) return "ETH";
         if (upper.Contains("SOL")) return "SOL";
-        if (upper.Contains("USDC")) return "USDC";
         return "USDC";
     }
 }

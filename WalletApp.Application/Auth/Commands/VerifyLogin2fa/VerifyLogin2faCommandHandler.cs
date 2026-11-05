@@ -16,6 +16,7 @@ internal sealed class VerifyLogin2faCommandHandler : IRequestHandler<VerifyLogin
     private readonly ITotpService _totpService;
     private readonly ICacheService _cacheService;
     private readonly IUnitOfWork _unitOfWork;
+    private readonly IGoogleTokenValidator? _googleTokenValidator;
 
     public VerifyLogin2faCommandHandler(
         IUserRepository userRepository,
@@ -24,7 +25,8 @@ internal sealed class VerifyLogin2faCommandHandler : IRequestHandler<VerifyLogin
         ITokenService tokenService,
         ITotpService totpService,
         ICacheService cacheService,
-        IUnitOfWork unitOfWork)
+        IUnitOfWork unitOfWork,
+        IGoogleTokenValidator? googleTokenValidator = null)
     {
         _userRepository = userRepository;
         _sessionRepository = sessionRepository;
@@ -33,6 +35,7 @@ internal sealed class VerifyLogin2faCommandHandler : IRequestHandler<VerifyLogin
         _totpService = totpService;
         _cacheService = cacheService;
         _unitOfWork = unitOfWork;
+        _googleTokenValidator = googleTokenValidator;
     }
 
     public async Task<Result<AuthResponse>> Handle(VerifyLogin2faCommand request, CancellationToken cancellationToken)
@@ -45,9 +48,19 @@ internal sealed class VerifyLogin2faCommandHandler : IRequestHandler<VerifyLogin
             return new Error("Auth.AccountLocked",
                 $"Account is locked until {user.LockedUntil.Value:u}.");
 
-        // Security: always re-verify the password here. Never issue tokens on the strength of a
-        // TOTP code alone — an attacker who only has the code (but not the password) must not pass.
+        // Security: always re-verify Factor 1 (account password OR verified Google ID token bound to user.GoogleId).
+        // Never issue tokens on the strength of a TOTP code alone.
         bool isPasswordCorrect = _argon2Service.VerifyPassword(request.Password, user.PasswordHash, user.PasswordSalt);
+        if (!isPasswordCorrect &&
+            !string.IsNullOrWhiteSpace(user.GoogleId) &&
+            !string.IsNullOrWhiteSpace(request.Password) &&
+            _googleTokenValidator is not null)
+        {
+            var googlePayload = await _googleTokenValidator.ValidateAsync(request.Password, cancellationToken);
+            isPasswordCorrect = googlePayload is not null &&
+                                string.Equals(googlePayload.Subject, user.GoogleId, StringComparison.Ordinal);
+        }
+
         if (!isPasswordCorrect)
             return new Error("Auth.InvalidCredentials", "Invalid email or password.");
 

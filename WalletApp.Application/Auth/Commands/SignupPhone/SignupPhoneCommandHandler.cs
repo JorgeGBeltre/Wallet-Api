@@ -58,12 +58,20 @@ public sealed class SignupPhoneCommandHandler
 
         if (existing is not null)
         {
+            // Always require a fresh Phone OTP verification even for existing active accounts (prevents unauthenticated ATO).
+            var existingOtp = await _otpService.GenerateOtpAsync(existing.Id, OtpPurpose.PhoneVerification, request.IpAddress);
+            await _otpNotificationService.SendOtpAsync(existing.Email, existing.Phone, existingOtp, OtpPurpose.PhoneVerification);
+
             var existingSessionToken = Guid.NewGuid().ToString("N");
+            var existingStep = existing.IsActive
+                ? "PHONE_REAUTH_REQUIRED"
+                : _activationService.GetNextOnboardingStep(existing);
+
             var existingSession = new SignupSession
             {
                 UserId = existing.Id,
                 SessionToken = existingSessionToken,
-                Step = existing.IsActive ? "COMPLETED" : _activationService.GetNextOnboardingStep(existing),
+                Step = existingStep,
                 ExpiresAt = DateTime.UtcNow.AddHours(2),
                 IpAddress = request.IpAddress
             };
@@ -84,11 +92,11 @@ public sealed class SignupPhoneCommandHandler
                 MaskedPhone: MaskPhone(existing.Phone),
                 UserId: existing.Id,
                 Message: existing.IsActive
-                    ? "Phone account session initiated."
+                    ? "Verification code sent to your phone."
                     : "Pending account verification resumed.");
         }
 
-        var salt = new byte[16];
+        var salt = new byte[32];
         RandomNumberGenerator.Fill(salt);
         var randomPassword = Guid.NewGuid().ToString("N") + "A1!";
         var hash = _argon2Service.HashPassword(randomPassword, salt);
@@ -121,7 +129,7 @@ public sealed class SignupPhoneCommandHandler
 
         // Generate and deliver phone OTP
         var otp = await _otpService.GenerateOtpAsync(user.Id, OtpPurpose.PhoneVerification, request.IpAddress);
-        await _otpNotificationService.SendOtpAsync(null, user.Phone, otp, OtpPurpose.PhoneVerification);
+        await _otpNotificationService.SendOtpAsync(user.Email, user.Phone, otp, OtpPurpose.PhoneVerification);
 
         // Create onboarding session
         var sessionToken = Guid.NewGuid().ToString("N");

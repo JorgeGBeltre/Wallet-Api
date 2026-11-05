@@ -105,6 +105,12 @@ namespace WalletApp.Infrastructure.Persistence.Migrations
                     b.HasKey("Id")
                         .HasName("pk_audit_logs");
 
+                    b.HasIndex("CreatedAt")
+                        .HasDatabaseName("ix_audit_logs_created_at");
+
+                    b.HasIndex("UserId", "CreatedAt")
+                        .HasDatabaseName("ix_audit_logs_user_id_created_at");
+
                     b.ToTable("audit_logs", (string)null);
                 });
 
@@ -434,8 +440,8 @@ namespace WalletApp.Infrastructure.Persistence.Migrations
                     b.HasKey("Id")
                         .HasName("pk_otp_codes");
 
-                    b.HasIndex("UserId")
-                        .HasDatabaseName("ix_otp_codes_user_id");
+                    b.HasIndex("UserId", "Purpose", "ExpiresAt")
+                        .HasDatabaseName("ix_otp_codes_user_id_purpose_expires_at");
 
                     b.ToTable("otp_codes", (string)null);
                 });
@@ -1420,8 +1426,17 @@ namespace WalletApp.Infrastructure.Persistence.Migrations
                     b.HasKey("Id")
                         .HasName("pk_transactions");
 
+                    b.HasIndex("BlockchainTxHash")
+                        .HasDatabaseName("ix_transactions_blockchain_tx_hash");
+
                     b.HasIndex("FromWalletId")
                         .HasDatabaseName("ix_transactions_from_wallet_id");
+
+                    b.HasIndex("ToAddress")
+                        .HasDatabaseName("ix_transactions_to_address");
+
+                    b.HasIndex("Status", "CreatedAt")
+                        .HasDatabaseName("ix_transactions_status_created_at");
 
                     b.ToTable("transactions", (string)null);
                 });
@@ -1633,32 +1648,6 @@ namespace WalletApp.Infrastructure.Persistence.Migrations
                         .HasDatabaseName("uq_users_google_id");
 
                     b.ToTable("users", (string)null);
-
-                    b.HasData(
-                        new
-                        {
-                            Id = new Guid("c0f8df2d-fbdf-4cfa-bd21-fa3c44df62a5"),
-                            AccountStatus = "ACTIVE",
-                            CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
-                            CreatedBy = "System",
-                            Email = "admin@walletapp.com",
-                            EmailVerified = true,
-                            FailedLoginAttempts = 0,
-                            FullName = "System Administrator",
-                            GoogleVerified = false,
-                            IsActive = true,
-                            IsDeleted = false,
-                            IsLocked = false,
-                            KycStatus = "APPROVED",
-                            PasswordHash = "$argon2id$v=19$m=65536,t=3,p=1$c29tZXNhbHQ$RGF1Y2g4NXBhc3N3b3JkMTIzNDU2Nzg5MA",
-                            PasswordSalt = new byte[] { 10, 11, 12, 13, 14 },
-                            Phone = "+18095550000",
-                            PhoneVerified = true,
-                            PrivacyPolicyAccepted = false,
-                            TermsAccepted = true,
-                            TotpEnabled = false,
-                            WalletActivated = true
-                        });
                 });
 
             modelBuilder.Entity("WalletApp.Domain.Entities.UserRole", b =>
@@ -1718,17 +1707,6 @@ namespace WalletApp.Infrastructure.Persistence.Migrations
                         .HasDatabaseName("ix_user_roles_user_id");
 
                     b.ToTable("user_roles");
-
-                    b.HasData(
-                        new
-                        {
-                            Id = new Guid("7ab8df2d-ebdf-4e32-bd92-c21d011862a9"),
-                            CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
-                            CreatedBy = "System",
-                            IsDeleted = false,
-                            RoleId = new Guid("65a8df2d-e2d6-4447-9759-994c502b4d1b"),
-                            UserId = new Guid("c0f8df2d-fbdf-4cfa-bd21-fa3c44df62a5")
-                        });
                 });
 
             modelBuilder.Entity("WalletApp.Domain.Entities.UserSession", b =>
@@ -1809,8 +1787,8 @@ namespace WalletApp.Infrastructure.Persistence.Migrations
                     b.HasKey("Id")
                         .HasName("pk_user_sessions");
 
-                    b.HasIndex("UserId")
-                        .HasDatabaseName("ix_user_sessions_user_id");
+                    b.HasIndex("UserId", "IsActive", "ExpiresAt")
+                        .HasDatabaseName("ix_user_sessions_user_id_is_active_expires_at");
 
                     b.ToTable("user_sessions", (string)null);
                 });
@@ -1924,7 +1902,7 @@ namespace WalletApp.Infrastructure.Persistence.Migrations
                     b.HasOne("WalletApp.Domain.Entities.User", null)
                         .WithMany()
                         .HasForeignKey("UserId")
-                        .OnDelete(DeleteBehavior.Cascade)
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_ledger_entries_users_user_id");
                 });

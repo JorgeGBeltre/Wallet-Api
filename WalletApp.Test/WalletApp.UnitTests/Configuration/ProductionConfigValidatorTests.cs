@@ -27,6 +27,7 @@ public sealed class ProductionConfigValidatorTests
     private static Dictionary<string, string?> ValidBaseline() => new()
     {
         ["Encryption:CardKey"] = "ThisIsARealNonDefaultKey1234567890!!",
+        ["Security:LocalDevKek"] = "RealProductionMasterKek32BytesLong!!",
         ["Jwt:RsaPrivateKey"] = "-----BEGIN PRIVATE KEY-----\nMIIFake\n-----END PRIVATE KEY-----",
         ["Webhooks:MonCash:Secret"] = "real-moncash-secret-value",
         ["Webhooks:Kyc:Secret"] = "real-kyc-secret-value",
@@ -45,6 +46,39 @@ public sealed class ProductionConfigValidatorTests
     public void Validate_Passes_ForValidTestnetProductionConfig()
     {
         var config = BuildConfig(ValidBaseline());
+        var env = new FakeHostEnvironment { EnvironmentName = Environments.Production };
+
+        var act = () => ProductionConfigValidator.Validate(config, env);
+
+        act.Should().NotThrow();
+    }
+
+    [Fact]
+    public void Validate_Throws_WhenNeitherVaultUriNorLocalKekConfigured()
+    {
+        var values = ValidBaseline();
+        values.Remove("Security:LocalDevKek");
+        var config = BuildConfig(values);
+        var env = new FakeHostEnvironment { EnvironmentName = Environments.Production };
+
+        var act = () => ProductionConfigValidator.Validate(config, env);
+
+        act.Should().Throw<InvalidOperationException>()
+            .WithMessage("*AZURE_KEY_VAULT_URI*Security:LocalDevKek*");
+    }
+
+    [Fact]
+    public void Validate_Passes_WhenOptionalProvidersDisabledExplicitly()
+    {
+        var values = ValidBaseline();
+        values.Remove("Webhooks:MonCash:Secret");
+        values["MonCash:Enabled"] = "false";
+        values.Remove("Webhooks:Kyc:Secret");
+        values["Kyc:Provider"] = "manual";
+        values.Remove("PayPal:WebhookId");
+        values["PayPal:Enabled"] = "false";
+
+        var config = BuildConfig(values);
         var env = new FakeHostEnvironment { EnvironmentName = Environments.Production };
 
         var act = () => ProductionConfigValidator.Validate(config, env);

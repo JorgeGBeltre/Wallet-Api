@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using FluentValidation;
 
 namespace WalletApp.Application.Wallets.Commands.SendCrypto;
@@ -6,8 +7,10 @@ public sealed class SendCryptoCommandValidator : AbstractValidator<SendCryptoCom
 {
     private static readonly HashSet<string> ValidNetworks =
     [
-        "ETH_MAINNET", "ETH_SEPOLIA", "BTC_MAINNET", "BTC_TESTNET",
-        "POLYGON_MAINNET", "AVAX_MAINNET", "SOL_MAINNET", "SOL_DEVNET"
+        "ETH", "ETH_MAINNET", "ETH_SEPOLIA", "USDC_ETH",
+        "BTC", "BTC_MAINNET", "BTC_TESTNET",
+        "SOL", "SOL_MAINNET", "SOL_DEVNET", "USDC_SOL",
+        "POLYGON_MAINNET", "AVAX_MAINNET"
     ];
 
     public SendCryptoCommandValidator()

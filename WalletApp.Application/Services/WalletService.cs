@@ -3,9 +3,8 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
+using Microsoft.Extensions.Configuration;
 using NBitcoin;
-using Nethereum.Web3;
-using Nethereum.Web3.Accounts;
 using WalletApp.Application.DTOs;
 using WalletApp.Application.Interfaces;
 using WalletApp.Domain.Entities;
@@ -27,6 +26,7 @@ namespace WalletApp.Application.Services
         private readonly IBitcoinBlockchainService _bitcoinService;
         private readonly IPriceOracle _priceOracle;
         private readonly ILedgerService _ledgerService;
+        private readonly IConfiguration? _configuration;
 
         public WalletService(
             IWalletRepository walletRepository,
@@ -37,7 +37,8 @@ namespace WalletApp.Application.Services
             IEthereumBlockchainService ethereumService,
             IBitcoinBlockchainService bitcoinService,
             IPriceOracle priceOracle,
-            ILedgerService ledgerService)
+            ILedgerService ledgerService,
+            IConfiguration? configuration = null)
         {
             _walletRepository = walletRepository;
             _transactionRepository = transactionRepository;
@@ -48,76 +49,92 @@ namespace WalletApp.Application.Services
             _bitcoinService = bitcoinService;
             _priceOracle = priceOracle;
             _ledgerService = ledgerService;
+            _configuration = configuration;
+        }
+
+        private bool IsChainMainnet(string chain)
+        {
+            var net = _configuration?[$"Blockchain:{chain}:Network"];
+            return !string.IsNullOrWhiteSpace(net) &&
+                   net.Equals("Mainnet", StringComparison.OrdinalIgnoreCase);
         }
 
         public async Task<List<Wallet>> CreateHdWalletsForUserAsync(User user)
         {
             // Generate a secure 12-word BIP39 mnemonic
-            var mnemonic = new NBitcoin.Mnemonic(NBitcoin.Wordlist.English, NBitcoin.WordCount.Twelve);
+            var mnemonic = new Mnemonic(Wordlist.English, WordCount.Twelve);
             var seed = mnemonic.DeriveSeed();
-            var masterKey = NBitcoin.ExtKey.CreateFromSeed(seed);
+            var masterKey = ExtKey.CreateFromSeed(seed);
 
-            // Persist the mnemonic ENCRYPTED (same envelope encryption used for private
-            // keys) so the real recovery phrase can later be exported to the user under
-            // the password+OTP gated flow. Never store it in plaintext.
             var mnemonicBytes = Encoding.UTF8.GetBytes(mnemonic.ToString());
             user.EncryptedMnemonic = await _keyVaultService.EncryptPrivateKeyAsync(mnemonicBytes);
             Array.Clear(mnemonicBytes, 0, mnemonicBytes.Length);
 
             var wallets = new List<Wallet>();
 
-            // 1. Ethereum / EVM Wallet (Sepolia Testnet as primary)
+            // 1. Ethereum / EVM Wallet (Mainnet or Sepolia driven by Blockchain:Ethereum:Network)
+            bool ethMainnet = IsChainMainnet("Ethereum");
             string evmPath = "m/44'/60'/0'/0/0";
-            var evmPrivateKeyBytes = masterKey.Derive(new NBitcoin.KeyPath(evmPath)).PrivateKey.ToBytes();
+            var evmPrivateKeyBytes = masterKey.Derive(new KeyPath(evmPath)).PrivateKey.ToBytes();
             var evmPrivateKeyHex = Nethereum.Hex.HexConvertors.Extensions.HexByteConvertorExtensions.ToHex(evmPrivateKeyBytes);
             var evmAccount = new Nethereum.Web3.Accounts.Account(evmPrivateKeyHex);
             var encryptedEvmKey = await _keyVaultService.EncryptPrivateKeyAsync(evmPrivateKeyBytes);
+            Array.Clear(evmPrivateKeyBytes, 0, evmPrivateKeyBytes.Length);
 
+            var evmNetworkCode = ethMainnet ? "ETH_MAINNET" : "ETH_SEPOLIA";
             var evmWallet = new Wallet
             {
                 UserId = user.Id,
-                WalletName = "EVM Wallet 01",
+                WalletName = "Ethereum Wallet",
                 PublicAddress = evmAccount.Address,
                 EncryptedPrivateKey = encryptedEvmKey,
-                BlockchainNetwork = "ETH_SEPOLIA",
+                BlockchainNetwork = evmNetworkCode,
                 DerivationPath = evmPath,
                 IsPrimary = true
             };
             evmWallet.RaiseDomainEvent(WalletCreatedDomainEvent.Create(evmWallet.Id, evmWallet.UserId, evmWallet.PublicAddress, evmWallet.BlockchainNetwork));
             wallets.Add(evmWallet);
 
-            // 2. Bitcoin Wallet (BTC Testnet as primary)
-            string btcPath = "m/44'/0'/0'/0/0";
-            var btcPrivateKey = masterKey.Derive(new NBitcoin.KeyPath(btcPath)).PrivateKey;
-            var btcAddress = btcPrivateKey.PubKey.GetAddress(NBitcoin.ScriptPubKeyType.Segwit, NBitcoin.Network.TestNet).ToString();
+            // 2. Bitcoin Wallet (BIP-84 native SegWit m/84'/0'/0'/0/0 on Mainnet, m/84'/1'/0'/0/0 on Testnet)
+            bool btcMainnet = IsChainMainnet("Bitcoin");
+            string btcPath = btcMainnet ? "m/84'/0'/0'/0/0" : "m/84'/1'/0'/0/0";
+            var btcNetwork = btcMainnet ? Network.Main : Network.TestNet;
+            var btcPrivateKey = masterKey.Derive(new KeyPath(btcPath)).PrivateKey;
+            var btcAddress = btcPrivateKey.PubKey.GetAddress(ScriptPubKeyType.Segwit, btcNetwork).ToString();
             var btcPrivateKeyBytes = btcPrivateKey.ToBytes();
             var encryptedBtcKey = await _keyVaultService.EncryptPrivateKeyAsync(btcPrivateKeyBytes);
+            Array.Clear(btcPrivateKeyBytes, 0, btcPrivateKeyBytes.Length);
 
+            var btcNetworkCode = btcMainnet ? "BTC_MAINNET" : "BTC_TESTNET";
             var btcWallet = new Wallet
             {
                 UserId = user.Id,
-                WalletName = "BTC Wallet 01",
+                WalletName = "Bitcoin Wallet",
                 PublicAddress = btcAddress,
                 EncryptedPrivateKey = encryptedBtcKey,
-                BlockchainNetwork = "BTC_TESTNET",
+                BlockchainNetwork = btcNetworkCode,
                 DerivationPath = btcPath,
                 IsPrimary = true
             };
             btcWallet.RaiseDomainEvent(WalletCreatedDomainEvent.Create(btcWallet.Id, btcWallet.UserId, btcWallet.PublicAddress, btcWallet.BlockchainNetwork));
             wallets.Add(btcWallet);
 
-            // 3. Solana Wallet (Devnet as primary)
+            // 3. Solana Wallet (Mainnet or Devnet driven by Blockchain:Solana:Network)
+            bool solMainnet = IsChainMainnet("Solana");
             var solanaWalletLib = new Solnet.Wallet.Wallet(mnemonic.ToString());
             var solAccount = solanaWalletLib.GetAccount(0);
-            var encryptedSolKey = await _keyVaultService.EncryptPrivateKeyAsync(solAccount.PrivateKey.KeyBytes);
+            var solPrivateKeyBytes = (byte[])solAccount.PrivateKey.KeyBytes.Clone();
+            var encryptedSolKey = await _keyVaultService.EncryptPrivateKeyAsync(solPrivateKeyBytes);
+            Array.Clear(solPrivateKeyBytes, 0, solPrivateKeyBytes.Length);
 
+            var solNetworkCode = solMainnet ? "SOL_MAINNET" : "SOL_DEVNET";
             var solWallet = new Wallet
             {
                 UserId = user.Id,
-                WalletName = "Solana Wallet 01",
+                WalletName = "Solana Wallet",
                 PublicAddress = solAccount.PublicKey.Key,
                 EncryptedPrivateKey = encryptedSolKey,
-                BlockchainNetwork = "SOL_DEVNET",
+                BlockchainNetwork = solNetworkCode,
                 DerivationPath = "m/44'/501'/0'/0'",
                 IsPrimary = true
             };
@@ -139,7 +156,7 @@ namespace WalletApp.Application.Services
             var assets = new List<AssetBalance>();
             decimal totalUsd = 0;
 
-            // Fiat/cash balance (e.g. funded via PayPal) — 1 USD = 1 USD.
+            // Fiat/cash balance (e.g. funded via Card / PayPal) — 1 USD = 1 USD.
             decimal cashUsd = await _ledgerService.GetBalanceAsync(userId, "USD");
             if (cashUsd > 0)
             {
@@ -147,7 +164,6 @@ namespace WalletApp.Application.Services
                 totalUsd += cashUsd;
             }
 
-            // Live USD spot prices (cached + graceful fallback inside the oracle).
             var prices = await _priceOracle.GetUsdPricesAsync();
             decimal btcPrice = prices.GetValueOrDefault("BTC", 0m);
             decimal ethPrice = prices.GetValueOrDefault("ETH", 0m);
@@ -156,55 +172,93 @@ namespace WalletApp.Application.Services
 
             foreach (var wallet in wallets)
             {
-                if (wallet.BlockchainNetwork == "ETH_SEPOLIA")
+                var net = (wallet.BlockchainNetwork ?? string.Empty).ToUpperInvariant();
+
+                if (net is "ETH_SEPOLIA" or "ETH_MAINNET" or "ETH")
                 {
+                    bool isMainnet = net is "ETH_MAINNET" or "ETH";
                     decimal ethBalance = 0m;
                     try
                     {
                         ethBalance = await _ethereumService.GetBalanceAsync(wallet.PublicAddress);
                     }
-                    catch (Exception)
+                    catch
                     {
-                        // Fallback/log balance as 0 if RPC is unavailable
+                        // Fallback as 0 if RPC is unavailable
                     }
+
                     decimal ethUsd = ethBalance * ethPrice;
-                    assets.Add(new AssetBalance("ETH", "Ethereum (Sepolia)", ethBalance, ethUsd, wallet.PublicAddress));
-                    
-                    // Real USDC ERC-20 balance for the EVM wallet.
+                    assets.Add(new AssetBalance(
+                        "ETH",
+                        isMainnet ? "Ethereum" : "Ethereum (Sepolia)",
+                        ethBalance,
+                        ethUsd,
+                        wallet.PublicAddress));
+
                     decimal usdcBalance = await _ethereumService.GetUsdcBalanceAsync(wallet.PublicAddress);
                     decimal usdcUsd = usdcBalance * usdcPrice;
-                    assets.Add(new AssetBalance("USDC", "USD Coin (Sepolia)", usdcBalance, usdcUsd, wallet.PublicAddress));
+                    assets.Add(new AssetBalance(
+                        "USDC",
+                        isMainnet ? "USD Coin (Ethereum)" : "USD Coin (Sepolia)",
+                        usdcBalance,
+                        usdcUsd,
+                        wallet.PublicAddress));
 
                     totalUsd += ethUsd + usdcUsd;
                 }
-                else if (wallet.BlockchainNetwork == "BTC_TESTNET")
+                else if (net is "BTC_TESTNET" or "BTC_MAINNET" or "BTC")
                 {
+                    bool isMainnet = net is "BTC_MAINNET" or "BTC";
                     decimal btcBalance = 0m;
                     try
                     {
                         btcBalance = await _bitcoinService.GetBalanceAsync(wallet.PublicAddress);
                     }
-                    catch (Exception)
+                    catch
                     {
-                        // Fallback/log balance as 0 if RPC/API is unavailable
+                        // Fallback as 0 if RPC/API is unavailable
                     }
+
                     decimal btcUsd = btcBalance * btcPrice;
-                    assets.Add(new AssetBalance("BTC", "Bitcoin (Testnet)", btcBalance, btcUsd, wallet.PublicAddress));
+                    assets.Add(new AssetBalance(
+                        "BTC",
+                        isMainnet ? "Bitcoin" : "Bitcoin (Testnet)",
+                        btcBalance,
+                        btcUsd,
+                        wallet.PublicAddress));
 
                     totalUsd += btcUsd;
                 }
-                else if (wallet.BlockchainNetwork == "SOL_DEVNET")
+                else if (net is "SOL_DEVNET" or "SOL_MAINNET" or "SOL")
                 {
-                    // Real blockchain call for Solana
-                    decimal solBalance = await _solanaService.GetBalanceAsync(wallet.PublicAddress);
+                    bool isMainnet = net is "SOL_MAINNET" or "SOL";
+                    decimal solBalance = 0m;
+                    try
+                    {
+                        solBalance = await _solanaService.GetBalanceAsync(wallet.PublicAddress);
+                    }
+                    catch
+                    {
+                        // Fallback as 0 if RPC is unavailable
+                    }
+
                     decimal solUsd = solBalance * solPrice;
-                    assets.Add(new AssetBalance("SOL", "Solana (Devnet)", solBalance, solUsd, wallet.PublicAddress));
+                    assets.Add(new AssetBalance(
+                        "SOL",
+                        isMainnet ? "Solana" : "Solana (Devnet)",
+                        solBalance,
+                        solUsd,
+                        wallet.PublicAddress));
 
                     totalUsd += solUsd;
 
-                    // Real USDC SPL token balance for the Solana wallet.
                     decimal solUsdc = await _solanaService.GetUsdcBalanceAsync(wallet.PublicAddress);
-                    assets.Add(new AssetBalance("USDC", "USD Coin (Solana)", solUsdc, solUsdc * usdcPrice, wallet.PublicAddress));
+                    assets.Add(new AssetBalance(
+                        "USDC",
+                        "USD Coin (Solana)",
+                        solUsdc,
+                        solUsdc * usdcPrice,
+                        wallet.PublicAddress));
                     totalUsd += solUsdc * usdcPrice;
                 }
             }
@@ -221,36 +275,82 @@ namespace WalletApp.Application.Services
                 return new SendCryptoResponse(false, null, "Invalid or expired verification OTP.");
             }
 
-            // 2. Fetch Wallet
-            var wallet = await _walletRepository.GetPrimaryWalletAsync(userId, request.BlockchainNetwork);
+            var requestedNet = (request.BlockchainNetwork ?? string.Empty).Trim().ToUpperInvariant();
+            bool isUsdc = string.Equals(request.TokenSymbol, "USDC", StringComparison.OrdinalIgnoreCase)
+                          || requestedNet is "USDC_ETH" or "USDC_SOL";
+
+            // 2. Fetch Wallet (exact match first, then chain-family fallback for aliases / USDC_*)
+            var wallet = await _walletRepository.GetPrimaryWalletAsync(userId, requestedNet);
+            if (wallet == null)
+            {
+                var userWallets = await _walletRepository.GetByUserIdAsync(userId);
+                if (requestedNet is "ETH" or "ETH_MAINNET" or "ETH_SEPOLIA" or "USDC_ETH")
+                {
+                    wallet = userWallets.FirstOrDefault(w => w.IsPrimary && w.BlockchainNetwork.StartsWith("ETH", StringComparison.OrdinalIgnoreCase));
+                }
+                else if (requestedNet is "SOL" or "SOL_MAINNET" or "SOL_DEVNET" or "USDC_SOL")
+                {
+                    wallet = userWallets.FirstOrDefault(w => w.IsPrimary && w.BlockchainNetwork.StartsWith("SOL", StringComparison.OrdinalIgnoreCase));
+                }
+                else if (requestedNet is "BTC" or "BTC_MAINNET" or "BTC_TESTNET")
+                {
+                    wallet = userWallets.FirstOrDefault(w => w.IsPrimary && w.BlockchainNetwork.StartsWith("BTC", StringComparison.OrdinalIgnoreCase));
+                }
+            }
+
             if (wallet == null)
             {
                 return new SendCryptoResponse(false, null, $"No active wallet found for network: {request.BlockchainNetwork}");
             }
 
+            var chainNet = wallet.BlockchainNetwork.ToUpperInvariant();
+
             // 3. Decrypt Private Key
             byte[] privateKeyBytes = await _keyVaultService.DecryptPrivateKeyAsync(wallet.EncryptedPrivateKey);
-            
+
             try
             {
-                string txHash = string.Empty;
-                decimal fee = 0.0005m;
+                string txHash;
+                decimal fee;
+                string persistedNetwork = wallet.BlockchainNetwork;
 
-                if (request.BlockchainNetwork == "ETH_SEPOLIA")
+                if (chainNet.StartsWith("ETH", StringComparison.Ordinal))
                 {
-                    txHash = await _ethereumService.SendTransactionAsync(privateKeyBytes, request.ToAddress, request.Amount);
+                    if (isUsdc)
+                    {
+                        txHash = await _ethereumService.SendUsdcAsync(privateKeyBytes, request.ToAddress, request.Amount);
+                        persistedNetwork = "USDC_ETH";
+                    }
+                    else
+                    {
+                        txHash = await _ethereumService.SendTransactionAsync(privateKeyBytes, request.ToAddress, request.Amount);
+                    }
                     fee = await _ethereumService.EstimateFeeAsync();
                 }
-                else if (request.BlockchainNetwork == "BTC_TESTNET")
+                else if (chainNet.StartsWith("BTC", StringComparison.Ordinal))
                 {
+                    if (isUsdc)
+                        return new SendCryptoResponse(false, null, "USDC transfers are not supported on the Bitcoin network.");
+
                     txHash = await _bitcoinService.SendTransactionAsync(privateKeyBytes, request.ToAddress, request.Amount);
                     fee = await _bitcoinService.EstimateFeeAsync();
                 }
-                else if (request.BlockchainNetwork == "SOL_DEVNET")
+                else if (chainNet.StartsWith("SOL", StringComparison.Ordinal))
                 {
-                    // Real transaction broadcast to Solana
-                    txHash = await _solanaService.SendTransactionAsync(privateKeyBytes, request.ToAddress, request.Amount);
+                    if (isUsdc)
+                    {
+                        txHash = await _solanaService.SendUsdcAsync(privateKeyBytes, request.ToAddress, request.Amount);
+                        persistedNetwork = "USDC_SOL";
+                    }
+                    else
+                    {
+                        txHash = await _solanaService.SendTransactionAsync(privateKeyBytes, request.ToAddress, request.Amount);
+                    }
                     fee = await _solanaService.EstimateFeeAsync();
+                }
+                else
+                {
+                    return new SendCryptoResponse(false, null, $"Unsupported wallet network: {wallet.BlockchainNetwork}");
                 }
 
                 // 4. Save transaction in DB
@@ -262,7 +362,7 @@ namespace WalletApp.Application.Services
                     Fee = fee,
                     BlockchainTxHash = txHash,
                     Status = Domain.Enums.TransactionStatus.Pending,
-                    BlockchainNetwork = request.BlockchainNetwork,
+                    BlockchainNetwork = persistedNetwork,
                     Confirmations = 0,
                     RequiredConfirmations = 3,
                     OtpVerifiedAt = DateTime.UtcNow,
@@ -282,16 +382,12 @@ namespace WalletApp.Application.Services
             }
             finally
             {
-                // Explicitly zero memory of decrypted private key bytes
                 Array.Clear(privateKeyBytes, 0, privateKeyBytes.Length);
             }
         }
 
         public Task<SwapResponse> SwapCryptoAsync(Guid userId, SwapRequest request)
         {
-            // No real DEX integration exists yet. Previously this fabricated a random txHash and
-            // persisted a "Confirmed" Transaction for a swap that never touched a blockchain — fake
-            // financial data. Fail gracefully instead of lying to the client.
             return Task.FromResult(new SwapResponse(false, null, "Crypto swap is not available yet."));
         }
 

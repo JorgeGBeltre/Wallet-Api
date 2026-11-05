@@ -2,6 +2,7 @@ using Azure.Identity;
 using Azure.Security.KeyVault.Keys;
 using Azure.Security.KeyVault.Keys.Cryptography;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using System;
 using System.Security.Cryptography;
@@ -13,6 +14,7 @@ namespace WalletApp.Infrastructure.Security
 {
     public class KeyVaultService : IKeyVaultService
     {
+        private const string DevFallbackSeed = "LocalDeveloperMasterKeySeed2025!!";
         private readonly IConfiguration _configuration;
         private readonly IEncryptionService _encryptionService;
         private readonly ILogger<KeyVaultService>? _logger;
@@ -21,14 +23,28 @@ namespace WalletApp.Infrastructure.Security
         public KeyVaultService(
             IConfiguration configuration,
             IEncryptionService encryptionService,
-            ILogger<KeyVaultService>? logger = null)
+            ILogger<KeyVaultService>? logger = null,
+            IHostEnvironment? environment = null)
         {
             _configuration = configuration;
             _encryptionService = encryptionService;
             _logger = logger;
 
-            // Generate a local development KEK
-            string localKek = _configuration["Security:LocalDevKek"] ?? "LocalDeveloperMasterKeySeed2025!!";
+            string? vaultUri = _configuration["AZURE_KEY_VAULT_URI"];
+            string? configuredKek = _configuration["Security:LocalDevKek"];
+
+            if (environment?.IsProduction() == true && string.IsNullOrWhiteSpace(vaultUri))
+            {
+                if (string.IsNullOrWhiteSpace(configuredKek) ||
+                    configuredKek == DevFallbackSeed ||
+                    Encoding.UTF8.GetByteCount(configuredKek) < 32)
+                {
+                    throw new InvalidOperationException(
+                        "Production requires AZURE_KEY_VAULT_URI or a non-default Security:LocalDevKek of at least 32 UTF-8 bytes.");
+                }
+            }
+
+            string localKek = string.IsNullOrWhiteSpace(configuredKek) ? DevFallbackSeed : configuredKek;
             using var sha256 = SHA256.Create();
             _localDevKey = sha256.ComputeHash(Encoding.UTF8.GetBytes(localKek));
         }

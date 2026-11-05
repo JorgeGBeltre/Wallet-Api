@@ -22,6 +22,7 @@ public sealed class VerifyVerificationOtpCommandHandler
     private readonly IAuditLogRepository _auditLogRepository;
     private readonly IUnitOfWork _unitOfWork;
     private readonly ILogger<VerifyVerificationOtpCommandHandler> _logger;
+    private readonly IFirebasePhoneTokenValidator? _firebasePhoneValidator;
 
     public VerifyVerificationOtpCommandHandler(
         IUserRepository userRepository,
@@ -30,7 +31,8 @@ public sealed class VerifyVerificationOtpCommandHandler
         IAccountActivationService activationService,
         IAuditLogRepository auditLogRepository,
         IUnitOfWork unitOfWork,
-        ILogger<VerifyVerificationOtpCommandHandler> logger)
+        ILogger<VerifyVerificationOtpCommandHandler> logger,
+        IFirebasePhoneTokenValidator? firebasePhoneValidator = null)
     {
         _userRepository = userRepository;
         _signupSessionRepository = signupSessionRepository;
@@ -39,6 +41,7 @@ public sealed class VerifyVerificationOtpCommandHandler
         _auditLogRepository = auditLogRepository;
         _unitOfWork = unitOfWork;
         _logger = logger;
+        _firebasePhoneValidator = firebasePhoneValidator;
     }
 
     public async Task<Result<SignupSessionResponse>> Handle(
@@ -71,9 +74,19 @@ public sealed class VerifyVerificationOtpCommandHandler
         var isPhone = string.Equals(request.Purpose, "PHONE", StringComparison.OrdinalIgnoreCase);
         var purpose = isPhone ? OtpPurpose.PhoneVerification : OtpPurpose.EmailVerification;
 
-        // Backward compatibility fallback for AccountActivation purpose
         bool isValid = await _otpService.VerifyOtpAsync(user.Id, purpose, request.Code)
                        || (!isPhone && await _otpService.VerifyOtpAsync(user.Id, OtpPurpose.AccountActivation, request.Code));
+
+        // Optional Firebase Phone ID token verification when configured via Authentication:Firebase:ProjectId
+        if (!isValid && isPhone && _firebasePhoneValidator is not null && !string.IsNullOrWhiteSpace(user.Phone))
+        {
+            var verifiedFirebasePhone = await _firebasePhoneValidator.ValidatePhoneAsync(request.Code, cancellationToken);
+            if (!string.IsNullOrWhiteSpace(verifiedFirebasePhone) &&
+                string.Equals(verifiedFirebasePhone.Trim(), user.Phone.Trim(), StringComparison.Ordinal))
+            {
+                isValid = true;
+            }
+        }
 
         if (!isValid)
         {
@@ -106,18 +119,11 @@ public sealed class VerifyVerificationOtpCommandHandler
         user.UpdatedAt = DateTime.UtcNow;
         _userRepository.Update(user);
 
-        // Check if activation criteria are fully met
-        if (_activationService.CanActivateWallet(user))
-        {
-            await _activationService.EvaluateAndActivateAsync(user, cancellationToken);
-        }
-
         var nextStep = _activationService.GetNextOnboardingStep(user);
 
         if (session != null)
         {
-            session.Step = nextStep;
-            session.IsCompleted = user.WalletActivated;
+            session.Step = session.Step == "PHONE_REAUTH_REQUIRED" ? "VERIFIED_READY" : nextStep;
             _signupSessionRepository.Update(session);
         }
 

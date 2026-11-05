@@ -4,15 +4,15 @@ services:
     container_name: walletapp_db
     restart: always
     environment:
-      POSTGRES_USER: walletapp
-      POSTGRES_PASSWORD: walletapp123
-      POSTGRES_DB: walletapp
+      POSTGRES_USER: ${POSTGRES_USER:-walletapp}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-walletapp123}
+      POSTGRES_DB: ${POSTGRES_DB:-walletapp}
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U walletapp -d walletapp"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-walletapp} -d ${POSTGRES_DB:-walletapp}"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -22,7 +22,7 @@ services:
     container_name: walletapp_redis
     restart: always
     ports:
-      - "6379:6379"
+      - "127.0.0.1:6379:6379"
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 10s
@@ -36,40 +36,72 @@ services:
       context: .
       dockerfile: WalletApp.API/Dockerfile
     restart: always
+    env_file:
+      - path: .env
+        required: false
     ports:
-      # Host 18080 -> container 8080 (HTTP). Remapped off the default 8080 to
-      # avoid a common host-port conflict (e.g. a local Apache/IIS, or the
-      # pgAdmin/EnterpriseDB PEMHTTPD service on Windows). The API still listens
-      # on 8080 INSIDE the container; only the host publish port changed. Reach
-      # the API at http://localhost:18080.
       - "18080:8080"
       - "8081:8081"
     environment:
-      - ASPNETCORE_ENVIRONMENT=Development
-      - ConnectionStrings__DefaultConnection=Host=db;Port=5432;Database=walletapp;Username=walletapp;Password=walletapp123
-      - ConnectionStrings__RedisConnection=redis:6379
-      # PayPal credentials are read from the .env file next to this compose file
-      # (see .env.example). They are NOT committed to source control.
-      - PayPal__ClientId=${PAYPAL_CLIENT_ID}
-      - PayPal__ClientSecret=${PAYPAL_CLIENT_SECRET}
-      - PayPal__IsSandbox=true
-      # ── Optional integrations (set the values in .env to enable). The :- defaults
-      #    keep current behavior when unset, so the stack still boots without them. ──
-      # Ethereum Sepolia RPC (Infura/Alchemy). Unset -> the appsettings placeholder,
-      # which degrades ETH + USDC-ETH balances to 0 (Solana Devnet + Bitcoin Testnet
-      # work keyless). Set Blockchain__Ethereum__RpcUrl in .env for real ETH balances.
+      - ASPNETCORE_ENVIRONMENT=${ASPNETCORE_ENVIRONMENT:-Development}
+      - Database__AutoMigrate=${Database__AutoMigrate:-true}
+      - ReverseProxy__TrustForwardedHeaders=${ReverseProxy__TrustForwardedHeaders:-true}
+      - ConnectionStrings__DefaultConnection=${ConnectionStrings__DefaultConnection:-Host=db;Port=5432;Database=walletapp;Username=walletapp;Password=walletapp123}
+      - ConnectionStrings__RedisConnection=${ConnectionStrings__RedisConnection:-redis:6379}
+      - Jwt__RsaKeyFile=/app/keys/jwt-signing-key.pem
+      - Jwt__RsaPrivateKey=${Jwt__RsaPrivateKey:-}
+      - JwtSettings__Issuer=${JwtSettings__Issuer:-WalletApp}
+      - JwtSettings__Audience=${JwtSettings__Audience:-WalletAppClients}
+      - Encryption__CardKey=${Encryption__CardKey:-WalletCardEncKey32Bytes!2025Prod}
+      - Security__LocalDevKek=${Security__LocalDevKek:-}
+      - AZURE_KEY_VAULT_URI=${AZURE_KEY_VAULT_URI:-}
+      - BootstrapAdmin__Email=${BootstrapAdmin__Email:-}
+      - BootstrapAdmin__Password=${BootstrapAdmin__Password:-}
+      - BootstrapAdmin__FullName=${BootstrapAdmin__FullName:-System Administrator}
+      - BootstrapAdmin__ResetPasswordOnStartup=${BootstrapAdmin__ResetPasswordOnStartup:-false}
+      - Blockchain__Solana__Network=${Blockchain__Solana__Network:-Devnet}
+      - Blockchain__Solana__RpcUrl=${Blockchain__Solana__RpcUrl:-https://api.devnet.solana.com}
+      - Blockchain__Ethereum__Network=${Blockchain__Ethereum__Network:-Sepolia}
       - Blockchain__Ethereum__RpcUrl=${Blockchain__Ethereum__RpcUrl:-https://sepolia.infura.io/v3/your-api-key}
-      # PayPal webhook id (dashboard). Unset -> paypal health check Degraded.
+      - Blockchain__Bitcoin__Network=${Blockchain__Bitcoin__Network:-TestNet}
+      - Blockchain__Bitcoin__RpcUrl=${Blockchain__Bitcoin__RpcUrl:-https://blockstream.info/testnet/api/}
+      - Authentication__Google__ClientId=${Authentication__Google__ClientId:-}
+      - Authentication__Firebase__ProjectId=${Authentication__Firebase__ProjectId:-}
+      - Email__Host=${Email__Host:-}
+      - Email__Port=${Email__Port:-587}
+      - Email__Username=${Email__Username:-}
+      - Email__Password=${Email__Password:-}
+      - Email__FromAddress=${Email__FromAddress:-no-reply@walletapp.local}
+      - Email__FromName=${Email__FromName:-WalletApp}
+      - Email__UseStartTls=${Email__UseStartTls:-true}
+      - Sms__Provider=${Sms__Provider:-log}
+      - Sms__AccountSid=${Sms__AccountSid:-}
+      - Sms__AuthToken=${Sms__AuthToken:-}
+      - Sms__FromNumber=${Sms__FromNumber:-}
+      - Stripe__Enabled=${Stripe__Enabled:-false}
+      - Stripe__SecretKey=${Stripe__SecretKey:-}
+      - Stripe__PublishableKey=${Stripe__PublishableKey:-}
+      - Stripe__WebhookSecret=${Stripe__WebhookSecret:-}
+      - PayPal__Enabled=${PayPal__Enabled:-false}
+      - PayPal__ClientId=${PAYPAL_CLIENT_ID:-}
+      - PayPal__ClientSecret=${PAYPAL_CLIENT_SECRET:-}
+      - PayPal__IsSandbox=${PayPal__IsSandbox:-true}
       - PayPal__WebhookId=${PayPal__WebhookId:-}
-      # MonCash: set MonCash__Enabled=false in .env if you don't use MonCash, so the
-      # moncash health check reports Healthy ("disabled") instead of Degraded. When
-      # enabled (default), supply the sandbox creds to make the check Healthy.
-      - MonCash__Enabled=${MonCash__Enabled:-true}
+      - Swapped__ApiKey=${Swapped__ApiKey:-}
+      - Swapped__SecretKey=${Swapped__SecretKey:-}
+      - Swapped__WebhookSecret=${Swapped__WebhookSecret:-}
+      - Kyc__Provider=${Kyc__Provider:-manual}
+      - Kyc__RequireForCryptoSend=${Kyc__RequireForCryptoSend:-true}
+      - Kyc__ApiToken=${Kyc__ApiToken:-}
+      - Kyc__SecretKey=${Kyc__SecretKey:-}
+      - Kyc__BaseUrl=${Kyc__BaseUrl:-https://api.sumsub.com}
+      - Kyc__LevelName=${Kyc__LevelName:-basic-kyc-level}
+      - Webhooks__Kyc__Secret=${Webhooks__Kyc__Secret:-}
+      - MonCash__Enabled=${MonCash__Enabled:-false}
+      - MonCash__IsSandbox=${MonCash__IsSandbox:-true}
       - MonCash__ClientId=${MonCash__ClientId:-}
       - MonCash__ClientSecret=${MonCash__ClientSecret:-}
-      # Dev JWT signing key: persisted to a writable volume so the same key
-      # survives restarts. In production, inject Jwt__RsaPrivateKey instead.
-      - Jwt__RsaKeyFile=/app/keys/jwt-signing-key.pem
+      - Webhooks__MonCash__Secret=${Webhooks__MonCash__Secret:-}
     volumes:
       - jwt_keys:/app/keys
     depends_on:

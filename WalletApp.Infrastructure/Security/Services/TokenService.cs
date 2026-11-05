@@ -28,11 +28,11 @@ namespace WalletApp.Infrastructure.Security.Services
             var claims = new List<Claim>
             {
                 new Claim(JwtRegisteredClaimNames.Sub, user.Id.ToString()),
-                new Claim(JwtRegisteredClaimNames.Email, user.Email),
+                new Claim(JwtRegisteredClaimNames.Email, user.Email ?? string.Empty),
                 new Claim(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString()),
                 new Claim(JwtRegisteredClaimNames.Iat, DateTimeOffset.UtcNow.ToUnixTimeSeconds().ToString(), ClaimValueTypes.Integer64),
-                new Claim(ClaimTypes.Name, user.FullName),
-                new Claim("kyc_status", user.KycStatus)
+                new Claim("name", user.FullName ?? string.Empty),
+                new Claim("kyc_status", user.KycStatus ?? "PENDING")
             };
 
             if (user.UserRoles != null)
@@ -41,7 +41,7 @@ namespace WalletApp.Infrastructure.Security.Services
                 {
                     if (ur.Role != null && !string.IsNullOrWhiteSpace(ur.Role.Name))
                     {
-                        claims.Add(new Claim(ClaimTypes.Role, ur.Role.Name));
+                        claims.Add(new Claim("role", ur.Role.Name));
                     }
                 }
             }
@@ -53,7 +53,7 @@ namespace WalletApp.Infrastructure.Security.Services
             };
 
             var issuer = _configuration["JwtSettings:Issuer"] ?? _configuration["Jwt:Issuer"] ?? "WalletApp";
-            var audience = _configuration["JwtSettings:Audience"] ?? _configuration["Jwt:Audience"] ?? "WalletAppClient";
+            var audience = _configuration["JwtSettings:Audience"] ?? _configuration["Jwt:Audience"] ?? "WalletAppClients";
             var expiresMinutes = double.TryParse(_configuration["JwtSettings:AccessTokenExpirationMinutes"] ?? _configuration["JwtSettings:ExpiryMinutes"] ?? _configuration["Jwt:ExpiryMinutes"], out var minutes) ? minutes : 15;
 
             var token = new JwtSecurityToken(
@@ -79,7 +79,7 @@ namespace WalletApp.Infrastructure.Security.Services
             var tokenValidationParameters = new TokenValidationParameters
             {
                 ValidateAudience = true,
-                ValidAudience = _configuration["JwtSettings:Audience"] ?? _configuration["Jwt:Audience"] ?? "WalletAppClient",
+                ValidAudience = _configuration["JwtSettings:Audience"] ?? _configuration["Jwt:Audience"] ?? "WalletAppClients",
                 ValidateIssuer = true,
                 ValidIssuer = _configuration["JwtSettings:Issuer"] ?? _configuration["Jwt:Issuer"] ?? "WalletApp",
                 ValidateIssuerSigningKey = true,

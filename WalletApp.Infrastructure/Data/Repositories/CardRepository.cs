@@ -29,6 +29,15 @@ namespace WalletApp.Infrastructure.Data.Repositories
                 .FirstOrDefaultAsync(c => c.UserId == userId && c.IsDefault && c.IsActive);
         }
 
+        public async Task<Card?> GetByTokenAsync(string cardToken)
+        {
+            if (string.IsNullOrWhiteSpace(cardToken))
+                return null;
+
+            return await _context.Cards
+                .FirstOrDefaultAsync(c => c.CardToken == cardToken && c.IsActive);
+        }
+
         public async Task ClearDefaultAsync(Guid userId)
         {
             var defaultCards = await _context.Cards

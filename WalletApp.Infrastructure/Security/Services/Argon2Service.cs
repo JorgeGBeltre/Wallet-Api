@@ -29,9 +29,16 @@ namespace WalletApp.Infrastructure.Security.Services
 
         public bool VerifyPassword(string password, string hash, byte[] salt)
         {
+            if (string.IsNullOrEmpty(password) || string.IsNullOrWhiteSpace(hash) || salt is null || salt.Length == 0)
+                return false;
+
+            var storedBytes = new byte[HashLength * 2];
+            if (!Convert.TryFromBase64String(hash, storedBytes, out var bytesWritten) || bytesWritten != HashLength)
+                return false;
+
             string newHash = HashPassword(password, salt);
             return CryptographicOperations.FixedTimeEquals(
-                Convert.FromBase64String(hash),
+                storedBytes.AsSpan(0, bytesWritten),
                 Convert.FromBase64String(newHash)
             );
         }

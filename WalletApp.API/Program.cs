@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
@@ -49,6 +50,17 @@ try
                 retainedFileCountLimit: 14);
     });
 
+    // ─── Reverse Proxy / Forwarded Headers (Nginx, Traefik, Cloudflare, ALB) ─
+    builder.Services.Configure<ForwardedHeadersOptions>(options =>
+    {
+        options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+        if (builder.Configuration.GetValue("ReverseProxy:TrustForwardedHeaders", true))
+        {
+            options.KnownIPNetworks.Clear();
+            options.KnownProxies.Clear();
+        }
+    });
+
     // ─── Application + Infrastructure Layers ─────────────────────────────────
     builder.Services.AddApplication();
     builder.Services.AddInfrastructure(builder.Configuration);
@@ -75,8 +87,6 @@ try
     });
 
     // ─── JWT Authentication (RS256) ───────────────────────────────────────────
-    var jwtSettings = builder.Configuration.GetSection("JwtSettings");
-
     // Single RSA key shared between the token signer (TokenService) and this
     var rsaKeyProvider = new RsaKeyProvider(builder.Configuration);
     builder.Services.AddSingleton<IRsaKeyProvider>(rsaKeyProvider);
@@ -98,9 +108,9 @@ try
                 ValidateIssuerSigningKey = true,
                 IssuerSigningKey = new RsaSecurityKey(keyProvider.GetRsa()),
                 ValidateIssuer = true,
-                ValidIssuer = jwtSettings["Issuer"] ?? "WalletApp",
+                ValidIssuer = jwtSettings["Issuer"] ?? builder.Configuration["Jwt:Issuer"] ?? "WalletApp",
                 ValidateAudience = true,
-                ValidAudience = jwtSettings["Audience"] ?? "WalletAppClient",
+                ValidAudience = jwtSettings["Audience"] ?? builder.Configuration["Jwt:Audience"] ?? "WalletAppClients",
                 ValidateLifetime = true,
                 ClockSkew = TimeSpan.Zero,
                 RoleClaimType = "role",
@@ -255,18 +265,24 @@ try
     // ─── Build ────────────────────────────────────────────────────────────────
     var app = builder.Build();
 
-    // ─── Auto-apply EF Core migrations on startup (Development / containers) ───
-    // Keeps `docker compose up` self-contained. In production, migrations should be
-    // applied by the deploy pipeline instead.
-    if (app.Environment.IsDevelopment())
+    // ─── Auto-apply EF Core migrations on startup (Development or Database:AutoMigrate=true) ───
+    var shouldMigrate = app.Environment.IsDevelopment() || app.Configuration.GetValue("Database:AutoMigrate", false);
+    if (shouldMigrate)
     {
         using var scope = app.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<WalletApp.Infrastructure.Data.ApplicationDbContext>();
-        db.Database.Migrate();
+        await db.Database.MigrateAsync();
         Log.Information("Database migrations applied.");
     }
 
+    // ─── Optional Administrator bootstrap via .env (BootstrapAdmin:Email / Password) ───
+    if (shouldMigrate || !string.IsNullOrWhiteSpace(app.Configuration["BootstrapAdmin:Email"]))
+    {
+        await BootstrapAdminInitializer.InitializeAsync(app.Services, app.Configuration);
+    }
+
     // ─── Middleware Pipeline ──────────────────────────────────────────────────
+    app.UseForwardedHeaders();
     app.UseMiddleware<GlobalExceptionMiddleware>();
 
     app.UseSerilogRequestLogging(options =>
@@ -332,9 +348,9 @@ try
         Predicate = check => check.Tags.Contains("ready")
     });
 
-    app.Run();
+    await app.RunAsync();
 }
-catch (Exception ex)
+catch (Exception ex) when (ex is not HostAbortedException)
 {
     Log.Fatal(ex, "WalletApp API terminated unexpectedly.");
 }

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Stripe;
 using WalletApp.Domain.Enums;
@@ -17,15 +18,28 @@ public class StripePaymentProvider : IPaymentProvider
     private readonly IConfiguration _config;
     private readonly ILogger<StripePaymentProvider> _logger;
     private readonly bool _isConfigured;
+    private readonly bool _isProduction;
+    private readonly bool _allowSimulation;
 
     public string ProviderName => "Stripe";
 
-    public StripePaymentProvider(IConfiguration config, ILogger<StripePaymentProvider> logger)
+    public StripePaymentProvider(
+        IConfiguration config,
+        ILogger<StripePaymentProvider> logger,
+        IHostEnvironment? env = null)
     {
         _config = config;
         _logger = logger;
         var apiKey = config["Stripe:SecretKey"];
-        _isConfigured = !string.IsNullOrWhiteSpace(apiKey) && !apiKey.Contains("placeholder", StringComparison.OrdinalIgnoreCase);
+        _isConfigured = !string.IsNullOrWhiteSpace(apiKey) &&
+                        !apiKey.Contains("placeholder", StringComparison.OrdinalIgnoreCase) &&
+                        !apiKey.StartsWith("CHANGE_ME", StringComparison.OrdinalIgnoreCase);
+
+        _isProduction = env?.IsProduction() == true;
+        _allowSimulation = env == null ||
+                           env.IsDevelopment() ||
+                           string.Equals(env.EnvironmentName, "Testing", StringComparison.OrdinalIgnoreCase);
+
         if (_isConfigured)
         {
             StripeConfiguration.ApiKey = apiKey;
@@ -34,12 +48,57 @@ public class StripePaymentProvider : IPaymentProvider
 
     public async Task<PaymentTokenResult> TokenizeAsync(CardTokenizationRequest request, CancellationToken cancellationToken = default)
     {
+        // If the client already tokenized directly with Stripe SDK/API (pm_... / tok_...), accept without touching raw PAN.
+        if (!string.IsNullOrWhiteSpace(request.Pan) &&
+            (request.Pan.StartsWith("pm_", StringComparison.Ordinal) || request.Pan.StartsWith("tok_", StringComparison.Ordinal)))
+        {
+            return new PaymentTokenResult(
+                IsSuccess: true,
+                PaymentToken: request.Pan,
+                Provider: ProviderName,
+                Brand: request.Scheme ?? "Card",
+                Last4: "0000",
+                ExpirationMonth: request.ExpirationMonth ?? "12",
+                ExpirationYear: request.ExpirationYear ?? "2030",
+                ProviderCustomerId: null,
+                ProviderPaymentMethodId: request.Pan);
+        }
+
+        if (_isProduction)
+        {
+            _logger.LogWarning("Blocked raw card PAN server tokenization attempt in Production for user {UserId}", request.UserId);
+            return new PaymentTokenResult(
+                IsSuccess: false,
+                PaymentToken: string.Empty,
+                Provider: ProviderName,
+                Brand: string.Empty,
+                Last4: string.Empty,
+                ExpirationMonth: string.Empty,
+                ExpirationYear: string.Empty,
+                ErrorCode: "raw_pan_forbidden_in_production",
+                ErrorMessage: "Raw card PAN tokenization on the server is disabled in production. Tokenize directly on the client using the Stripe Publishable Key.");
+        }
+
         var masked = CardDataMasker.MaskPan(request.Pan);
         _logger.LogInformation("Creating token for Card: {MaskedPan} with provider {Provider}", masked, ProviderName);
 
         if (!_isConfigured)
         {
-            // Sandbox fallback when external Stripe secret key is not populated in local dev
+            if (!_allowSimulation)
+            {
+                return new PaymentTokenResult(
+                    IsSuccess: false,
+                    PaymentToken: string.Empty,
+                    Provider: ProviderName,
+                    Brand: string.Empty,
+                    Last4: string.Empty,
+                    ExpirationMonth: string.Empty,
+                    ExpirationYear: string.Empty,
+                    ErrorCode: "stripe_not_configured",
+                    ErrorMessage: "Stripe payment provider is not configured.");
+            }
+
+            // Sandbox fallback strictly for Development / Testing environments
             var simulatedToken = $"pm_sim_{Guid.NewGuid():N}";
             var brand = request.Scheme ?? "Visa";
             var last4 = !string.IsNullOrEmpty(request.Pan) && request.Pan.Length >= 4 ? request.Pan[^4..] : "4242";
@@ -104,6 +163,20 @@ public class StripePaymentProvider : IPaymentProvider
 
         if (!_isConfigured)
         {
+            if (!_allowSimulation)
+            {
+                return new PaymentAuthorizationResult(
+                    IsSuccess: false,
+                    TransactionReference: request.TransactionReference,
+                    ProviderTransactionId: null,
+                    Amount: request.Amount,
+                    Currency: request.Currency,
+                    Status: PaymentTransactionStatus.AuthorizationFailed,
+                    Provider: ProviderName,
+                    ErrorCode: "stripe_not_configured",
+                    ErrorMessage: "Stripe payment provider is not configured.");
+            }
+
             var simulatedTxId = $"pi_sim_{Guid.NewGuid():N}";
             return new PaymentAuthorizationResult(
                 IsSuccess: true,
@@ -180,6 +253,11 @@ public class StripePaymentProvider : IPaymentProvider
     {
         if (!_isConfigured)
         {
+            if (!_allowSimulation)
+            {
+                return new PaymentCaptureResult(false, request.ProviderTransactionId, null, PaymentTransactionStatus.AuthorizationFailed, "Stripe payment provider is not configured.");
+            }
+
             return new PaymentCaptureResult(true, request.ProviderTransactionId, $"cap_sim_{Guid.NewGuid():N}", PaymentTransactionStatus.Completed);
         }
 
@@ -199,6 +277,11 @@ public class StripePaymentProvider : IPaymentProvider
     {
         if (!_isConfigured)
         {
+            if (!_allowSimulation)
+            {
+                return new PaymentCancelResult(false, providerTransactionId, PaymentTransactionStatus.Failed, "Stripe payment provider is not configured.");
+            }
+
             return new PaymentCancelResult(true, providerTransactionId, PaymentTransactionStatus.Cancelled);
         }
 
@@ -218,6 +301,9 @@ public class StripePaymentProvider : IPaymentProvider
     {
         if (!_isConfigured)
         {
+            if (!_allowSimulation)
+                return null;
+
             return new PaymentStatusResult(
                 TransactionReference: providerTransactionId,
                 ProviderTransactionId: providerTransactionId,

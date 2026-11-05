@@ -266,9 +266,9 @@ namespace WalletApp.UnitTests.Blockchain
                 RequiredConfirmations = 3
             };
 
-            // Manually modify the CreatedAt backing field to make it 40 minutes old
+            // Manually modify the CreatedAt backing field to exceed Bitcoin's 3-hour confirmation window
             var field = typeof(WalletApp.Domain.Primitives.AuditableEntity).GetField("<CreatedAt>k__BackingField", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
-            field?.SetValue(tx, DateTime.UtcNow.AddMinutes(-40));
+            field?.SetValue(tx, DateTime.UtcNow.AddHours(-4));
 
             txRepoMock.Setup(r => r.GetPendingTransactionsAsync())
                 .ReturnsAsync(new List<WalletApp.Domain.Entities.Transaction> { tx });

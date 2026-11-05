@@ -1,4 +1,5 @@
 using MediatR;
+using Microsoft.Extensions.Configuration;
 using WalletApp.Application.Common;
 using WalletApp.Domain.Interfaces;
 using WalletApp.Shared;
@@ -7,18 +8,20 @@ namespace WalletApp.Application.Behaviors;
 
 /// <summary>
 /// MediatR pipeline behavior that blocks financial actions (commands implementing
-/// <see cref="IKycRestrictedRequest"/>) unless the user's KYC status is APPROVED.
-/// Pending and rejected users are stopped before the handler runs.
+/// <see cref="IKycRestrictedRequest"/>) unless the user's KYC status is APPROVED
+/// (or KYC gating is explicitly disabled via Kyc:RequireForCryptoSend=false).
 /// </summary>
 public sealed class KycEnforcementBehavior<TRequest, TResponse>
     : IPipelineBehavior<TRequest, TResponse>
     where TRequest : IRequest<TResponse>, IKycRestrictedRequest
 {
     private readonly IUserRepository _userRepository;
+    private readonly IConfiguration? _configuration;
 
-    public KycEnforcementBehavior(IUserRepository userRepository)
+    public KycEnforcementBehavior(IUserRepository userRepository, IConfiguration? configuration = null)
     {
         _userRepository = userRepository;
+        _configuration = configuration;
     }
 
     public async Task<TResponse> Handle(
@@ -26,13 +29,16 @@ public sealed class KycEnforcementBehavior<TRequest, TResponse>
         RequestHandlerDelegate<TResponse> next,
         CancellationToken cancellationToken)
     {
+        if (string.Equals(_configuration?["Kyc:RequireForCryptoSend"], "false", StringComparison.OrdinalIgnoreCase))
+            return await next();
+
         var user = await _userRepository.GetByIdAsync(request.UserId);
 
         if (user is null)
             return BuildFailure("Kyc.UserNotFound", "User not found.");
 
         var status = user.KycStatus?.ToUpperInvariant();
-        if (status == "APPROVED")
+        if (status == "APPROVED" || status == "VERIFIED")
             return await next();
 
         var error = status switch

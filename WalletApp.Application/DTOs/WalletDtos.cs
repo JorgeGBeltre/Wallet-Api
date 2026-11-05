@@ -23,7 +23,8 @@ namespace WalletApp.Application.DTOs
         string BlockchainNetwork,
         string ToAddress,
         decimal Amount,
-        string OtpCode);
+        string OtpCode,
+        string? TokenSymbol = null);
 
     public record SendCryptoResponse(
         bool Success,

@@ -359,4 +359,75 @@ public sealed class SignupVerificationTests
         result.Value.RefreshToken.Should().BeNull();
         result.Value.SignupSessionToken.Should().NotBeNullOrEmpty();
     }
+
+    [Fact]
+    public async Task CompleteSignup_WhenUserAlreadyActiveWithoutSessionToken_BlocksAccountTakeover()
+    {
+        var activeVictim = new User
+        {
+            Email = "victim@example.com",
+            FullName = "Active Victim",
+            AccountStatus = "ACTIVE",
+            IsActive = true,
+            EmailVerified = true,
+            PhoneVerified = true,
+            TermsAccepted = true,
+            WalletActivated = true
+        };
+
+        _userRepositoryMock.Setup(r => r.GetByEmailAsync(activeVictim.Email)).ReturnsAsync(activeVictim);
+
+        var activationService = CreateActivationService();
+        var handler = new CompleteSignupCommandHandler(
+            _userRepositoryMock.Object,
+            _signupSessionRepositoryMock.Object,
+            _sessionRepositoryMock.Object,
+            _tokenServiceMock.Object,
+            _walletServiceMock.Object,
+            activationService,
+            _emailSenderMock.Object,
+            _auditLogRepositoryMock.Object,
+            _unitOfWorkMock.Object,
+            Mock.Of<ILogger<CompleteSignupCommandHandler>>());
+
+        var result = await handler.Handle(new CompleteSignupCommand(null, activeVictim.Email, "1.2.3.4"), CancellationToken.None);
+
+        result.IsFailure.Should().BeTrue();
+        result.Error.Code.Should().Be("Auth.AlreadyActive");
+        _tokenServiceMock.Verify(t => t.GenerateAccessToken(It.IsAny<User>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task CompleteSignup_WhenPhoneReauthOtpStillPending_BlocksTokenIssuance()
+    {
+        var session = new SignupSession
+        {
+            UserId = Guid.NewGuid(),
+            SessionToken = "pending-phone-reauth-token",
+            Step = "PHONE_REAUTH_REQUIRED",
+            ExpiresAt = DateTime.UtcNow.AddMinutes(30),
+            IsCompleted = false
+        };
+
+        _signupSessionRepositoryMock.Setup(r => r.GetByTokenAsync(session.SessionToken)).ReturnsAsync(session);
+
+        var activationService = CreateActivationService();
+        var handler = new CompleteSignupCommandHandler(
+            _userRepositoryMock.Object,
+            _signupSessionRepositoryMock.Object,
+            _sessionRepositoryMock.Object,
+            _tokenServiceMock.Object,
+            _walletServiceMock.Object,
+            activationService,
+            _emailSenderMock.Object,
+            _auditLogRepositoryMock.Object,
+            _unitOfWorkMock.Object,
+            Mock.Of<ILogger<CompleteSignupCommandHandler>>());
+
+        var result = await handler.Handle(new CompleteSignupCommand(session.SessionToken, null, "1.2.3.4"), CancellationToken.None);
+
+        result.IsFailure.Should().BeTrue();
+        result.Error.Code.Should().Be("Auth.OtpRequired");
+        _tokenServiceMock.Verify(t => t.GenerateAccessToken(It.IsAny<User>()), Times.Never);
+    }
 }

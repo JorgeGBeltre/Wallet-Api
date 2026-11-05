@@ -60,6 +60,18 @@ public class AdminServiceTests
     }
 
     [Fact]
+    public async Task UpdateKycStatusAsync_WhenVerifiedProvided_NormalizesToApproved()
+    {
+        var user = new User { KycStatus = "PENDING" };
+        _userRepo.Setup(r => r.GetByIdAsync(user.Id)).ReturnsAsync(user);
+
+        var result = await _sut.UpdateKycStatusAsync(user.Id, new UpdateKycStatusRequest("VERIFIED"));
+
+        result.Should().BeTrue();
+        user.KycStatus.Should().Be("APPROVED");
+    }
+
+    [Fact]
     public async Task GetUsersAsync_ReturnsPagedUsers()
     {
         var users = new List<User>
@@ -67,7 +79,7 @@ public class AdminServiceTests
             new User { Email = "user1@example.com", FullName = "User One", CreatedAt = DateTime.UtcNow },
             new User { Email = "user2@example.com", FullName = "User Two", CreatedAt = DateTime.UtcNow.AddMinutes(-5) }
         };
-        _userRepo.Setup(r => r.GetAllAsync()).ReturnsAsync(users);
+        _userRepo.Setup(r => r.GetPagedAsync(1, 10)).ReturnsAsync((users, 2));
 
         var pagedResult = await _sut.GetUsersAsync(page: 1, pageSize: 10);
 

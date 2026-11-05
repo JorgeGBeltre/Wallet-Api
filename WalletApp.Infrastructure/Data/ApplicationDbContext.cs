@@ -135,7 +135,7 @@ public class ApplicationDbContext : DbContext, IUnitOfWork
             }
         }
 
-        // Seed Roles, Permissions, SystemSettings, and a Default Administrator User
+        // Seed Roles, Permissions, and SystemSettings (BootstrapAdminInitializer handles admin account via .env)
         SeedDatabase(modelBuilder);
     }
 
@@ -337,37 +337,6 @@ public class ApplicationDbContext : DbContext, IUnitOfWork
         SetProperty(settingMaxLogins, nameof(Entity.Id), Guid.Parse("4ab8df2d-eb32-44df-99ab-c2d1b7654312"));
 
         modelBuilder.Entity<SystemSetting>().HasData(settingFee, settingMaxLogins);
-
-        // 5. Seed Default Admin User
-        var adminUser = new User
-        {
-            Email = "admin@walletapp.com",
-            Phone = "+18095550000",
-            FullName = "System Administrator",
-            PasswordHash = "V+4TB0rPChg9PZDtiFrGOly+O/RMrJSA62/pfYFgjmg=", // Argon2id hash for Admin@123!
-            PasswordSalt = new byte[] { 0xA, 0xB, 0xC, 0xD, 0xE, 0xF, 0x1, 0x2, 0x3, 0x4, 0x5, 0x6, 0x7, 0x8, 0x9, 0x0 },
-            KycStatus = "APPROVED",
-            AccountStatus = "ACTIVE",
-            EmailVerified = true,
-            PhoneVerified = true,
-            TermsAccepted = true,
-            WalletActivated = true,
-            IsActive = true,
-            IsLocked = false,
-            CreatedAt = SeedTimestamp
-        };
-        SetProperty(adminUser, nameof(Entity.Id), Guid.Parse("c0f8df2d-fbdf-4cfa-bd21-fa3c44df62a5"));
-        modelBuilder.Entity<User>().HasData(adminUser);
-
-        // 6. Seed UserRole for Admin User
-        var adminUserRole = new UserRole
-        {
-            UserId = adminUser.Id,
-            RoleId = adminRole.Id,
-            CreatedAt = SeedTimestamp
-        };
-        SetProperty(adminUserRole, nameof(Entity.Id), Guid.Parse("7ab8df2d-ebdf-4e32-bd92-c21d011862a9"));
-        modelBuilder.Entity<UserRole>().HasData(adminUserRole);
     }
 
     private static void SetProperty<T>(T obj, string name, object val)

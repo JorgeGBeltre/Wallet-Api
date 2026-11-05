@@ -79,7 +79,7 @@ public sealed class WalletController : ControllerBase
             request.BlockchainNetwork,
             request.ToAddress,
             request.Amount,
-            request.OtpCode), ct);
+            request.OtpCode, request.TokenSymbol), ct);
         return result.IsSuccess ? Ok(result.Value) : BadRequest(result.Error);
     }
 
