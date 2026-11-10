@@ -33,4 +33,15 @@ public sealed class RegisterUserCommandValidatorTests
         var result = await _validator.ValidateAsync(command);
         result.IsValid.Should().BeTrue();
     }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    public async Task Validate_WithoutPhone_ReturnsSuccess(string? phone)
+    {
+        var command = new RegisterUserCommand(
+            "emailonly@example.com", "ValidPass1!", "Email Only User", phone);
+        var result = await _validator.ValidateAsync(command);
+        result.IsValid.Should().BeTrue();
+    }
 }

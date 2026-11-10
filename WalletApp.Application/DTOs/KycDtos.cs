@@ -5,9 +5,9 @@ namespace WalletApp.Application.DTOs
     public record KycSubmitRequest(
         string DocumentType,
         string DocumentNumber,
-        string DocumentFrontBase64,
-        string? DocumentBackBase64,
-        string SelfieBase64);
+        string? DocumentFrontBase64 = null,
+        string? DocumentBackBase64 = null,
+        string? SelfieBase64 = null);
 
     public record KycStatusResponse(
         string Status,

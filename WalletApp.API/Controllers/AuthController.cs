@@ -9,6 +9,7 @@ using WalletApp.Application.Auth.Commands.AcceptTerms;
 using WalletApp.Application.Auth.Commands.Activate;
 using WalletApp.Application.Auth.Commands.ChangePassword;
 using WalletApp.Application.Auth.Commands.CompleteSignup;
+using WalletApp.Application.Auth.Commands.DeleteAccount;
 using WalletApp.Application.Auth.Commands.ForgotPassword;
 using WalletApp.Application.Auth.Commands.GoogleLogin;
 using WalletApp.Application.Auth.Commands.Login;
@@ -24,6 +25,7 @@ using WalletApp.Application.Auth.Commands.TwoFactor.Enable;
 using WalletApp.Application.Auth.Commands.TwoFactor.Verify;
 using WalletApp.Application.Auth.Commands.Verification;
 using WalletApp.Application.Auth.Commands.VerifyLogin2fa;
+using WalletApp.Application.Auth.Queries.Get2faStatus;
 using WalletApp.Application.Auth.Queries.GetSignupStatus;
 using WalletApp.Application.DTOs;
 
@@ -46,7 +48,8 @@ public sealed class AuthController : ControllerBase
     [HttpPost("register")]
     public async Task<IActionResult> Register([FromBody] RegisterUserCommand command, CancellationToken ct)
     {
-        var result = await _sender.Send(command, ct);
+        var ip = HttpContext.Connection.RemoteIpAddress?.ToString() ?? "127.0.0.1";
+        var result = await _sender.Send(command with { IpAddress = ip }, ct);
         return result.IsSuccess ? Ok(result.Value) : BadRequest(result.Error);
     }
 
@@ -223,6 +226,15 @@ public sealed class AuthController : ControllerBase
 
     private Guid CurrentUserId => Guid.Parse(User.FindFirstValue("sub")!);
 
+    /// <summary>Returns whether TOTP 2FA is currently active for the authenticated user.</summary>
+    [HttpGet("2fa/status")]
+    [Authorize]
+    public async Task<IActionResult> Get2faStatus(CancellationToken ct)
+    {
+        var result = await _sender.Send(new Get2faStatusQuery(CurrentUserId), ct);
+        return result.IsSuccess ? Ok(result.Value) : NotFound(result.Error);
+    }
+
     /// <summary>
     /// Starts TOTP 2FA enrollment: generates a new secret and returns it (plus an
     /// otpauth:// URI for QR-code rendering). 2FA is NOT active until confirmed via <c>/2fa/verify</c>.
@@ -275,6 +287,44 @@ public sealed class AuthController : ControllerBase
 
         return Ok(new { Message = "Password changed successfully. All sessions have been revoked." });
     }
+
+    /// <summary>
+    /// Permanently deletes the authenticated user's account, revokes all sessions/tokens,
+    /// deactivates stored payment cards, and anonymizes PII while preserving audit/ledger integrity.
+    /// </summary>
+    [HttpPost("account/delete")]
+    [Authorize]
+    public Task<IActionResult> DeleteAccountPost([FromBody] DeleteAccountRequest? request, CancellationToken ct)
+        => ExecuteDeleteAccountAsync(request, ct);
+
+    [HttpDelete("account")]
+    [Authorize]
+    public Task<IActionResult> DeleteAccount([FromBody] DeleteAccountRequest? request, CancellationToken ct)
+        => ExecuteDeleteAccountAsync(request, ct);
+
+    private async Task<IActionResult> ExecuteDeleteAccountAsync(DeleteAccountRequest? request, CancellationToken ct)
+    {
+        var ip = HttpContext.Connection.RemoteIpAddress?.ToString() ?? "127.0.0.1";
+        var result = await _sender.Send(new DeleteAccountCommand(
+            CurrentUserId,
+            request?.Password,
+            request?.GoogleIdToken,
+            request?.Confirmation,
+            ip), ct);
+
+        if (!result.IsSuccess)
+            return BadRequest(result.Error);
+
+        var jti = User.FindFirstValue("jti");
+        if (!string.IsNullOrEmpty(jti) && long.TryParse(User.FindFirstValue("exp"), out var expUnix))
+        {
+            var ttl = DateTimeOffset.FromUnixTimeSeconds(expUnix) - DateTimeOffset.UtcNow;
+            if (ttl > TimeSpan.Zero)
+                await _tokenBlacklist.BlacklistAsync(jti, ttl, ct);
+        }
+
+        return Ok(new { Message = "Account deleted permanently." });
+    }
 }
 
 /// <summary>Simple DTO for the login endpoint — IP is injected server-side.</summary>
@@ -288,4 +338,10 @@ public sealed record VerifyLogin2faRequest(string Email, string Password, string
 
 /// <summary>Body for changing an authenticated user's password.</summary>
 public sealed record ChangePasswordRequest(string CurrentPassword, string NewPassword);
+
+/// <summary>Body for permanently deleting the authenticated user's account.</summary>
+public sealed record DeleteAccountRequest(
+    string? Password = null,
+    string? GoogleIdToken = null,
+    string? Confirmation = null);
 

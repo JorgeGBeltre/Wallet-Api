@@ -49,9 +49,9 @@ internal sealed class RegisterUserCommandHandler
 
         var user = new User
         {
-            Email = request.Email.ToLowerInvariant(),
-            Phone = request.Phone,
-            FullName = request.FullName,
+            Email = request.Email.Trim().ToLowerInvariant(),
+            Phone = request.Phone?.Trim() ?? string.Empty,
+            FullName = request.FullName.Trim(),
             PasswordHash = hash,
             PasswordSalt = salt,
             IsActive = true, // activated immediately
@@ -81,7 +81,7 @@ internal sealed class RegisterUserCommandHandler
         {
             UserId = user.Id,
             RefreshTokenHash = refreshHash,
-            IpAddress = "127.0.0.1",
+            IpAddress = string.IsNullOrWhiteSpace(request.IpAddress) ? "127.0.0.1" : request.IpAddress,
             ExpiresAt = DateTime.UtcNow.AddDays(7)
         };
 

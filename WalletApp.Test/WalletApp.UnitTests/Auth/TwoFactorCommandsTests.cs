@@ -3,6 +3,7 @@ using Moq;
 using WalletApp.Application.Auth.Commands.TwoFactor.Disable;
 using WalletApp.Application.Auth.Commands.TwoFactor.Enable;
 using WalletApp.Application.Auth.Commands.TwoFactor.Verify;
+using WalletApp.Application.Auth.Queries.Get2faStatus;
 using WalletApp.Domain.Entities;
 using WalletApp.Domain.Interfaces;
 
@@ -196,5 +197,20 @@ public sealed class TwoFactorCommandsTests
         result.IsFailure.Should().BeTrue();
         result.Error.Code.Should().Be("TwoFactor.NotEnabled");
         _totpServiceMock.Verify(s => s.VerifyCode(It.IsAny<string>(), It.IsAny<string>()), Times.Never);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task GetStatus_ReturnsCurrentTotpState(bool enabled)
+    {
+        var user = new User { Email = "status@example.com", TotpEnabled = enabled };
+        _userRepositoryMock.Setup(r => r.GetByIdAsync(user.Id)).ReturnsAsync(user);
+
+        var handler = new Get2faStatusQueryHandler(_userRepositoryMock.Object);
+        var result = await handler.Handle(new Get2faStatusQuery(user.Id), CancellationToken.None);
+
+        result.IsSuccess.Should().BeTrue();
+        result.Value.TotpEnabled.Should().Be(enabled);
     }
 }

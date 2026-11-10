@@ -57,10 +57,25 @@ public class KycService : IKycService
         var user = await _userRepository.GetByIdAsync(userId)
             ?? throw new KeyNotFoundException("User not found.");
 
-        // MOCK: In production, upload docs to Sumsub/Veriff and get back an applicant ID.
+        if (string.Equals(user.KycStatus, "APPROVED", StringComparison.OrdinalIgnoreCase))
+        {
+            return new KycStatusResponse("APPROVED", null, user.UpdatedAt);
+        }
+
         user.KycStatus = "PENDING";
         user.UpdatedAt = DateTime.UtcNow;
         _userRepository.Update(user);
+
+        await _auditLogRepository.AddAsync(new AuditLog
+        {
+            UserId = user.Id,
+            Action = "KYC_SUBMITTED",
+            IpAddress = "Client",
+            Metadata = $"Manual KYC verification requested (type: {request.DocumentType.Trim()}).",
+            Severity = "INFO",
+            CreatedAt = DateTime.UtcNow
+        });
+
         await _unitOfWork.SaveChangesAsync();
 
         return new KycStatusResponse("PENDING", null, null);

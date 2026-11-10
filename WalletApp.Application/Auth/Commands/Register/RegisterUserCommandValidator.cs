@@ -25,7 +25,7 @@ public sealed class RegisterUserCommandValidator : AbstractValidator<RegisterUse
             .MaximumLength(255).WithMessage("Full name must not exceed 255 characters.");
 
         RuleFor(x => x.Phone)
-            .NotEmpty().WithMessage("Phone number is required.")
-            .Matches(@"^\+[1-9]\d{6,14}$").WithMessage("Phone must be in international format (+12345678901).");
+            .Matches(@"^\+[1-9]\d{6,14}$").WithMessage("Phone must be in international format (+12345678901).")
+            .When(x => !string.IsNullOrWhiteSpace(x.Phone));
     }
 }
