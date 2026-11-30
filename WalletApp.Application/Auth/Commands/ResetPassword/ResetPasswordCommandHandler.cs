@@ -51,6 +51,12 @@ internal sealed class ResetPasswordCommandHandler : IRequestHandler<ResetPasswor
 
         user.PasswordHash = hash;
         user.PasswordSalt = salt;
+        if (user.FailedLoginAttempts > 0)
+        {
+            user.FailedLoginAttempts = 0;
+            user.IsLocked = false;
+            user.LockedUntil = null;
+        }
         user.UpdatedAt = DateTime.UtcNow;
 
         _userRepository.Update(user);

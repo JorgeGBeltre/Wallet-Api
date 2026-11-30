@@ -118,21 +118,28 @@ public class RemittanceService : IRemittanceService
             return new SendRemittanceResponse(false, null, 0, 0, null,
                 monCashResult.ErrorMessage ?? "Failed to initialize MonCash payment gateway.");
 
+        var metadataJson = System.Text.Json.JsonSerializer.Serialize(new
+        {
+            destination_phone = request.DestinationPhone,
+            order_id = orderId,
+            fees_usdc = fees
+        });
+
         var dbTx = new Transaction
         {
             FromWalletId = wallet.Id,
             ToAddress = request.DestinationPhone,
             Amount = totalDeductedUsdc,
             Fee = fees,
-            BlockchainTxHash = "0x" + Guid.NewGuid().ToString("N") + Guid.NewGuid().ToString("N"),
+            BlockchainTxHash = null,
             Status = Domain.Enums.TransactionStatus.Pending,
-            BlockchainNetwork = wallet.BlockchainNetwork,
+            BlockchainNetwork = "MONCASH",
             OtpVerifiedAt = DateTime.UtcNow,
             MonCashReference = monCashResult.Token,
             MonCashStatus = "PENDING",
             HtgAmount = htgAmount,
             ExchangeRate = rateResponse.UsdToHtgRate,
-            Metadata = $"{{\"destination_phone\":\"{request.DestinationPhone}\",\"order_id\":\"{orderId}\",\"fees_usdc\":{fees}}}"
+            Metadata = metadataJson
         };
 
         dbTx.RaiseDomainEvent(TransactionCompletedDomainEvent.Create(dbTx.Id, userId, dbTx.Amount, dbTx.BlockchainNetwork, dbTx.BlockchainTxHash));
@@ -180,9 +187,12 @@ public class RemittanceService : IRemittanceService
 
     public async Task<bool> ProcessMonCashWebhookAsync(string orderId, string transactionId, string status)
     {
+        if (string.IsNullOrWhiteSpace(orderId))
+            return false;
+
         var txs = await _transactionRepository.FindAsync(
             t => t.Metadata != null && t.Metadata.Contains(orderId));
-        var tx = txs.FirstOrDefault();
+        var tx = txs.FirstOrDefault(t => MatchesExactOrderId(t.Metadata, orderId));
         if (tx is null) return false;
 
         // Already in a final state — a redelivered webhook must be a no-op so it never
@@ -209,5 +219,26 @@ public class RemittanceService : IRemittanceService
         _transactionRepository.Update(tx);
         await _unitOfWork.SaveChangesAsync();
         return true;
+    }
+
+    private static bool MatchesExactOrderId(string? metadataJson, string expectedOrderId)
+    {
+        if (string.IsNullOrWhiteSpace(metadataJson) || string.IsNullOrWhiteSpace(expectedOrderId))
+            return false;
+
+        try
+        {
+            using var doc = System.Text.Json.JsonDocument.Parse(metadataJson);
+            if (doc.RootElement.TryGetProperty("order_id", out var prop) && prop.ValueKind == System.Text.Json.JsonValueKind.String)
+            {
+                return string.Equals(prop.GetString(), expectedOrderId, StringComparison.Ordinal);
+            }
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            // Ignore malformed metadata
+        }
+
+        return false;
     }
 }

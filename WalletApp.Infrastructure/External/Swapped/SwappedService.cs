@@ -24,6 +24,7 @@ namespace WalletApp.Infrastructure.External.Swapped
 
         private readonly string _apiKey;
         private readonly string _secretKey;
+        private readonly string _webhookSecret;
         private readonly string _widgetBaseUrl;
         private readonly string _apiBaseUrl;
         private readonly HttpClient _httpClient;
@@ -35,18 +36,32 @@ namespace WalletApp.Infrastructure.External.Swapped
             IConfiguration config,
             HttpClient httpClient,
             IWalletRepository walletRepository,
-            ILogger<SwappedService> logger)
+            ILogger<SwappedService> logger,
+            Microsoft.Extensions.Hosting.IHostEnvironment? hostEnv = null)
         {
-            _apiKey = config["Swapped:ApiKey"] ?? "pk_live_default_key";
-            _secretKey = config["Swapped:SecretKey"] ?? "sk_live_default_secret";
+            _apiKey = config["Swapped:ApiKey"] ?? string.Empty;
+            _secretKey = config["Swapped:SecretKey"] ?? string.Empty;
+            _webhookSecret = !string.IsNullOrWhiteSpace(config["Swapped:WebhookSecret"])
+                ? config["Swapped:WebhookSecret"]!
+                : _secretKey;
             _widgetBaseUrl = (config["Swapped:WidgetBaseUrl"] ?? "https://widget.swapped.com").TrimEnd('/');
             _apiBaseUrl = (config["Swapped:ApiBaseUrl"] ?? "https://widget.swapped.com/api/v1/merchant").TrimEnd('/');
             _httpClient = httpClient;
             _walletRepository = walletRepository;
             _logger = logger;
 
-            var env = Environment.GetEnvironmentVariable("ASPNETCORE_ENVIRONMENT");
-            _allowSignatureBypass = !string.Equals(env, "Production", StringComparison.OrdinalIgnoreCase);
+            _allowSignatureBypass = hostEnv is not null &&
+                string.Equals(hostEnv.EnvironmentName, "Testing", StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static bool IsSecretConfigured(string? secret)
+        {
+            if (string.IsNullOrWhiteSpace(secret))
+                return false;
+
+            return !secret.Equals("sk_live_default_secret", StringComparison.OrdinalIgnoreCase) &&
+                   !secret.Equals("sk_live_your_secret_key", StringComparison.OrdinalIgnoreCase) &&
+                   !secret.StartsWith("CHANGE_ME", StringComparison.OrdinalIgnoreCase);
         }
 
         public async Task<SwappedWidgetUrlResponse> GetOnrampWidgetUrlAsync(Guid userId, string? userEmail, SwappedGetWidgetUrlRequest request)
@@ -95,7 +110,15 @@ namespace WalletApp.Infrastructure.External.Swapped
                 queryParams["method"] = request.Method;
 
             if (!string.IsNullOrWhiteSpace(request.RedirectUrl))
-                queryParams["redirectUrl"] = request.RedirectUrl;
+            {
+                if (!Uri.TryCreate(request.RedirectUrl.Trim(), UriKind.Absolute, out var redirectUri) ||
+                    (!string.Equals(redirectUri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase) &&
+                     !string.Equals(redirectUri.Scheme, "wandroid", StringComparison.OrdinalIgnoreCase)))
+                {
+                    throw new ArgumentException("RedirectUrl must use https:// or wandroid:// scheme.");
+                }
+                queryParams["redirectUrl"] = redirectUri.ToString();
+            }
 
             if (request.Markup.HasValue && request.Markup.Value >= 0 && request.Markup.Value <= 5)
                 queryParams["markup"] = request.Markup.Value.ToString(System.Globalization.CultureInfo.InvariantCulture);
@@ -255,7 +278,13 @@ namespace WalletApp.Infrastructure.External.Swapped
             }
             else
             {
-                var computedSignature = ComputeHmacSha256Raw(rawBody, _secretKey);
+                if (!IsSecretConfigured(_webhookSecret))
+                {
+                    _logger.LogError("Swapped webhook secret is not configured; rejecting unverifiable webhook.");
+                    throw new UnauthorizedAccessException("Swapped webhook secret is not configured.");
+                }
+
+                var computedSignature = ComputeHmacSha256Raw(rawBody, _webhookSecret);
                 isValid = CryptographicOperations.FixedTimeEquals(
                     Encoding.UTF8.GetBytes(signatureHeader.Trim()),
                     Encoding.UTF8.GetBytes(computedSignature.Trim()));
@@ -315,6 +344,17 @@ namespace WalletApp.Infrastructure.External.Swapped
                 FailureReason = failureReason,
                 Action = action
             };
+        }
+
+        private static bool IsAllowedRedirectUrl(string rawUrl)
+        {
+            if (!Uri.TryCreate(rawUrl.Trim(), UriKind.Absolute, out var uri))
+                return false;
+
+            if (string.Equals(uri.Scheme, "wandroid", StringComparison.OrdinalIgnoreCase))
+                return true;
+
+            return string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase);
         }
 
         private static string BuildQueryString(Dictionary<string, string> parameters)

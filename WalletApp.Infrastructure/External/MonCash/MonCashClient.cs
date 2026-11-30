@@ -27,14 +27,16 @@ namespace WalletApp.Infrastructure.External.MonCash
 
         private string ClientId => _configuration["MonCash:ClientId"] ?? "sandbox_client_id_placeholder";
         private string ClientSecret => _configuration["MonCash:ClientSecret"] ?? "sandbox_secret_placeholder";
-        private string Mode => _configuration["MonCash:Mode"] ?? "sandbox";
+        private bool IsLive =>
+            string.Equals(_configuration["MonCash:Mode"], "live", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(_configuration["MonCash:IsSandbox"], "false", StringComparison.OrdinalIgnoreCase);
 
-        private string BaseUrl => Mode.Equals("live", StringComparison.OrdinalIgnoreCase)
+        private string BaseUrl => IsLive
             ? "https://moncashbutton.digicelgroup.com/Api"
             : "https://sandbox.moncashbutton.digicelgroup.com/Api";
 
-        private string RedirectBaseUrl => Mode.Equals("live", StringComparison.OrdinalIgnoreCase)
-            ? "http://moncashbutton.digicelgroup.com/Moncash-middleware"
+        private string RedirectBaseUrl => IsLive
+            ? "https://moncashbutton.digicelgroup.com/Moncash-middleware"
             : "https://sandbox.moncashbutton.digicelgroup.com/Moncash-middleware";
 
         private async Task<string> GetAccessTokenAsync()

@@ -17,16 +17,31 @@ namespace WalletApp.API.Controllers
         private readonly IPayPalService _payPalService;
         private readonly ILedgerService _ledgerService;
         private readonly IPaymentService _paymentService;
+        private readonly IHostEnvironment? _env;
+        private readonly ILogger<PayPalController>? _logger;
+        private readonly WalletApp.Domain.Interfaces.IAuditLogRepository? _auditLogRepository;
+        private readonly WalletApp.Domain.Interfaces.IUnitOfWork? _unitOfWork;
 
         public PayPalController(
             IPayPalService payPalService,
             ILedgerService ledgerService,
-            IPaymentService paymentService)
+            IPaymentService paymentService,
+            IHostEnvironment? env = null,
+            ILogger<PayPalController>? logger = null,
+            WalletApp.Domain.Interfaces.IAuditLogRepository? auditLogRepository = null,
+            WalletApp.Domain.Interfaces.IUnitOfWork? unitOfWork = null)
         {
             _payPalService = payPalService;
             _ledgerService = ledgerService;
             _paymentService = paymentService;
+            _env = env;
+            _logger = logger;
+            _auditLogRepository = auditLogRepository;
+            _unitOfWork = unitOfWork;
         }
+
+        private string SafeErrorMessage(Exception ex, string productionFallback)
+            => _env?.IsProduction() == true ? productionFallback : ex.Message;
 
         private Guid CurrentUserId => Guid.Parse(User.FindFirstValue("sub")!);
 
@@ -50,7 +65,7 @@ namespace WalletApp.API.Controllers
             }
             catch (Exception ex)
             {
-                return BadRequest(new { Message = ex.Message });
+                return BadRequest(new { Message = SafeErrorMessage(ex, "Unable to create PayPal order.") });
             }
         }
 
@@ -117,7 +132,7 @@ namespace WalletApp.API.Controllers
             }
             catch (Exception ex)
             {
-                return BadRequest(new { Message = ex.Message });
+                return BadRequest(new { Message = SafeErrorMessage(ex, "Unable to capture PayPal order.") });
             }
         }
 
@@ -156,9 +171,31 @@ namespace WalletApp.API.Controllers
                 }
                 else
                 {
-                    await _ledgerService.DebitAsync(
+                    var debited = await _ledgerService.DebitAsync(
                         paymentEvent.UserId, paymentEvent.Currency, paymentEvent.Amount,
                         paymentEvent.EntryType, paymentEvent.Reference, paymentEvent.Description);
+                    if (!debited)
+                    {
+                        _logger?.LogCritical(
+                            "PayPal refund/reversal debit could not be applied (insufficient balance or duplicate) for User {UserId}, Ref {Ref}, Amount {Amount} {Currency}",
+                            paymentEvent.UserId, paymentEvent.Reference, paymentEvent.Amount, paymentEvent.Currency);
+                        var auditRepo = _auditLogRepository ?? HttpContext?.RequestServices?.GetService<WalletApp.Domain.Interfaces.IAuditLogRepository>();
+                        var uow = _unitOfWork ?? HttpContext?.RequestServices?.GetService<WalletApp.Domain.Interfaces.IUnitOfWork>();
+                        if (auditRepo is not null && uow is not null)
+                        {
+                            await auditRepo.AddAsync(new WalletApp.Domain.Entities.AuditLog
+                            {
+                                UserId = paymentEvent.UserId,
+                                Action = "PAYPAL_REFUND_DEBIT_UNAPPLIED",
+                                ResourceType = "Ledger",
+                                ResourceId = paymentEvent.Reference,
+                                Metadata = $"PayPal refund/reversal debit of {paymentEvent.Amount} {paymentEvent.Currency} could not be applied.",
+                                Severity = "CRITICAL",
+                                CreatedAt = DateTime.UtcNow
+                            });
+                            await uow.SaveChangesAsync();
+                        }
+                    }
                 }
             }
 

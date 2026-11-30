@@ -29,7 +29,7 @@ RUN groupadd -r walletapp && useradd -r -g walletapp walletapp
 # Copy published output (owned by root) then carve out a writable directory
 # for the dev JWT signing key. /app itself stays root-owned/read-only.
 COPY --from=build /app/publish .
-RUN mkdir -p /app/keys && chown -R walletapp:walletapp /app/keys
+RUN mkdir -p /app/keys /app/logs && chown -R walletapp:walletapp /app/keys /app/logs && chmod 700 /app/keys /app/logs
 
 USER walletapp
 

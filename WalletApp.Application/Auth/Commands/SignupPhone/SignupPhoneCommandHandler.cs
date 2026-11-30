@@ -58,6 +58,26 @@ public sealed class SignupPhoneCommandHandler
 
         if (existing is not null)
         {
+            if (existing.IsDeleted || existing.AccountStatus == "DELETED")
+                return new Error("Auth.AccountInactive", "Account is deactivated.");
+
+            if (existing.IsLocked && existing.LockedUntil.HasValue && existing.LockedUntil.Value > DateTime.UtcNow)
+                return new Error("Auth.AccountLocked", $"Account is locked until {existing.LockedUntil.Value:u}.");
+
+            if (existing.IsActive)
+            {
+                bool isPhoneAccount = (string.IsNullOrWhiteSpace(existing.PasswordHash)
+                                       || existing.Email.EndsWith("@walletapp.internal", StringComparison.OrdinalIgnoreCase))
+                                      && string.IsNullOrWhiteSpace(existing.GoogleId);
+
+                if (!existing.PhoneVerified || existing.TotpEnabled || !isPhoneAccount)
+                {
+                    return new Error(
+                        "Auth.UsePrimarySignIn",
+                        "This phone number is linked to an account that requires email/password or two-factor authentication.");
+                }
+            }
+
             // Always require a fresh Phone OTP verification even for existing active accounts (prevents unauthenticated ATO).
             var existingOtp = await _otpService.GenerateOtpAsync(existing.Id, OtpPurpose.PhoneVerification, request.IpAddress);
             await _otpNotificationService.SendOtpAsync(existing.Email, existing.Phone, existingOtp, OtpPurpose.PhoneVerification);
@@ -96,11 +116,6 @@ public sealed class SignupPhoneCommandHandler
                     : "Pending account verification resumed.");
         }
 
-        var salt = new byte[32];
-        RandomNumberGenerator.Fill(salt);
-        var randomPassword = Guid.NewGuid().ToString("N") + "A1!";
-        var hash = _argon2Service.HashPassword(randomPassword, salt);
-
         var normalizedEmail = string.IsNullOrWhiteSpace(request.Email)
             ? $"phone_{normalizedPhone.Replace("+", "")}@walletapp.internal"
             : request.Email.Trim().ToLowerInvariant();
@@ -110,8 +125,8 @@ public sealed class SignupPhoneCommandHandler
             Phone = normalizedPhone,
             Email = normalizedEmail,
             FullName = request.FullName?.Trim() ?? normalizedPhone,
-            PasswordHash = hash,
-            PasswordSalt = salt,
+            PasswordHash = string.Empty,
+            PasswordSalt = Array.Empty<byte>(),
             AccountStatus = "PENDING_VERIFICATION",
             IsActive = false,
             EmailVerified = false,

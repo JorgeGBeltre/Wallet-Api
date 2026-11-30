@@ -1,6 +1,6 @@
 namespace WalletApp.Application.Interfaces;
 
-public sealed record IdempotentResponse(int StatusCode, string ContentType, string Body);
+public sealed record IdempotentResponse(int StatusCode, string ContentType, string Body, string? Endpoint = null);
 
 /// <summary>
 /// Persists and retrieves cached responses keyed by a client Idempotency-Key,

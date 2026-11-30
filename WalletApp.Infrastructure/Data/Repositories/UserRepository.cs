@@ -66,7 +66,11 @@ namespace WalletApp.Infrastructure.Data.Repositories
             page = Math.Max(1, page);
             pageSize = Math.Clamp(pageSize, 1, 100);
 
-            var query = _context.Users.AsNoTracking().OrderByDescending(u => u.CreatedAt);
+            var query = _context.Users
+                .AsNoTracking()
+                .Include(u => u.UserRoles)
+                    .ThenInclude(ur => ur.Role)
+                .OrderByDescending(u => u.CreatedAt);
             var totalCount = await query.CountAsync();
             var items = await query
                 .Skip((page - 1) * pageSize)

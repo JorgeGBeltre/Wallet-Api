@@ -78,6 +78,12 @@ namespace WalletApp.Infrastructure.Blockchain
 
             foreach (var tx in pendingTxs)
             {
+                if (!string.IsNullOrWhiteSpace(tx.MonCashReference) ||
+                    string.Equals(tx.BlockchainNetwork, "MONCASH", StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
                 if (string.IsNullOrWhiteSpace(tx.BlockchainTxHash))
                 {
                     _logger.LogWarning("Transaction {TxId} has no tx hash; marking as Failed.", tx.Id);

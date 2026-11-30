@@ -17,16 +17,31 @@ namespace WalletApp.API.Controllers
         private readonly ISwappedService _swappedService;
         private readonly ILedgerService _ledgerService;
         private readonly IPaymentService _paymentService;
+        private readonly IHostEnvironment? _env;
+        private readonly ILogger<SwappedController>? _logger;
+        private readonly WalletApp.Domain.Interfaces.IAuditLogRepository? _auditLogRepository;
+        private readonly WalletApp.Domain.Interfaces.IUnitOfWork? _unitOfWork;
 
         public SwappedController(
             ISwappedService swappedService,
             ILedgerService ledgerService,
-            IPaymentService paymentService)
+            IPaymentService paymentService,
+            IHostEnvironment? env = null,
+            ILogger<SwappedController>? logger = null,
+            WalletApp.Domain.Interfaces.IAuditLogRepository? auditLogRepository = null,
+            WalletApp.Domain.Interfaces.IUnitOfWork? unitOfWork = null)
         {
             _swappedService = swappedService;
             _ledgerService = ledgerService;
             _paymentService = paymentService;
+            _env = env;
+            _logger = logger;
+            _auditLogRepository = auditLogRepository;
+            _unitOfWork = unitOfWork;
         }
+
+        private string SafeErrorMessage(Exception ex, string productionFallback)
+            => _env?.IsProduction() == true ? productionFallback : ex.Message;
 
         private Guid CurrentUserId => Guid.Parse(User.FindFirstValue("sub")!);
         private string? CurrentUserEmail => User.FindFirstValue("email") ?? User.FindFirstValue(ClaimTypes.Email);
@@ -46,7 +61,7 @@ namespace WalletApp.API.Controllers
             }
             catch (Exception ex)
             {
-                return BadRequest(new { Message = ex.Message });
+                return BadRequest(new { Message = SafeErrorMessage(ex, "Unable to generate on-ramp URL.") });
             }
         }
 
@@ -65,7 +80,7 @@ namespace WalletApp.API.Controllers
             }
             catch (Exception ex)
             {
-                return BadRequest(new { Message = ex.Message });
+                return BadRequest(new { Message = SafeErrorMessage(ex, "Unable to generate off-ramp URL.") });
             }
         }
 
@@ -83,7 +98,7 @@ namespace WalletApp.API.Controllers
             }
             catch (Exception ex)
             {
-                return BadRequest(new { Message = ex.Message });
+                return BadRequest(new { Message = SafeErrorMessage(ex, "Unable to fetch pricing.") });
             }
         }
 
@@ -101,7 +116,7 @@ namespace WalletApp.API.Controllers
             }
             catch (Exception ex)
             {
-                return BadRequest(new { Message = ex.Message });
+                return BadRequest(new { Message = SafeErrorMessage(ex, "Unable to fetch payment methods.") });
             }
         }
 
@@ -114,12 +129,23 @@ namespace WalletApp.API.Controllers
         {
             try
             {
+                if (request is null || string.IsNullOrWhiteSpace(request.OrderId))
+                    return BadRequest(new { Message = "OrderId is required." });
+
                 var response = await _swappedService.GetOrderStatusAsync(request.OrderId);
+                if (response?.Data is not null)
+                {
+                    if (!Guid.TryParse(response.Data.ExternalCustomerId, out var ownerId) || ownerId != CurrentUserId)
+                    {
+                        return Forbid();
+                    }
+                }
+
                 return Ok(response);
             }
             catch (Exception ex)
             {
-                return BadRequest(new { Message = ex.Message });
+                return BadRequest(new { Message = SafeErrorMessage(ex, "Unable to retrieve order status.") });
             }
         }
 
@@ -149,7 +175,7 @@ namespace WalletApp.API.Controllers
             }
             catch (Exception ex)
             {
-                return BadRequest(new { Message = ex.Message });
+                return BadRequest(new { Message = SafeErrorMessage(ex, "Invalid webhook payload.") });
             }
 
             if (evResult is null)
@@ -171,9 +197,29 @@ namespace WalletApp.API.Controllers
                 case SwappedLedgerAction.Debit:
                     if (evResult.UserId != Guid.Empty && evResult.Amount > 0)
                     {
-                        await _ledgerService.DebitAsync(
+                        var debited = await _ledgerService.DebitAsync(
                             evResult.UserId, evResult.Currency, evResult.Amount,
                             "SWAPPED_OFFRAMP", evResult.Reference, "Swapped.com Crypto Off-Ramp");
+                        if (!debited)
+                        {
+                            _logger?.LogCritical(
+                                "Swapped off-ramp/reversal debit could not be applied (insufficient balance or duplicate) for User {UserId}, Ref {Ref}, Amount {Amount} {Currency}",
+                                evResult.UserId, evResult.Reference, evResult.Amount, evResult.Currency);
+                            if (_auditLogRepository is not null && _unitOfWork is not null)
+                            {
+                                await _auditLogRepository.AddAsync(new WalletApp.Domain.Entities.AuditLog
+                                {
+                                    UserId = evResult.UserId,
+                                    Action = "SWAPPED_OFFRAMP_DEBIT_UNAPPLIED",
+                                    ResourceType = "Ledger",
+                                    ResourceId = evResult.Reference,
+                                    Metadata = $"Swapped off-ramp/reversal debit of {evResult.Amount} {evResult.Currency} could not be applied.",
+                                    Severity = "CRITICAL",
+                                    CreatedAt = DateTime.UtcNow
+                                });
+                                await _unitOfWork.SaveChangesAsync();
+                            }
+                        }
                     }
                     break;
 

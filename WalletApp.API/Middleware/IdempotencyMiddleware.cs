@@ -32,9 +32,31 @@ public sealed class IdempotencyMiddleware
             return;
         }
 
-        var rawKey = keyValues.ToString().Trim();
+        var path = context.Request.Path.Value ?? string.Empty;
         var userId = context.User?.FindFirst("sub")?.Value;
-        var key = !string.IsNullOrEmpty(userId) ? $"{userId}:{rawKey}" : rawKey;
+
+        // Security: only apply idempotency to authenticated user mutations (never anonymous auth or webhook endpoints).
+        if (string.IsNullOrEmpty(userId) ||
+            path.StartsWith("/api/v1/auth", StringComparison.OrdinalIgnoreCase) ||
+            path.Contains("/webhook", StringComparison.OrdinalIgnoreCase))
+        {
+            await _next(context);
+            return;
+        }
+
+        var rawKey = keyValues.ToString().Trim();
+        if (rawKey.Length > 128 || rawKey.Contains('\0'))
+        {
+            context.Response.StatusCode = StatusCodes.Status400BadRequest;
+            context.Response.ContentType = "application/json";
+            await context.Response.WriteAsync(
+                "{\"success\":false,\"message\":\"Idempotency-Key must be between 1 and 128 valid characters.\"}",
+                context.RequestAborted);
+            return;
+        }
+
+        var key = $"{userId}:{rawKey}";
+        var requestFingerprint = await BuildEndpointFingerprintAsync(context);
         var store = context.RequestServices.GetRequiredService<IIdempotencyStore>();
         var redis = context.RequestServices.GetService<IConnectionMultiplexer>();
 
@@ -68,6 +90,12 @@ public sealed class IdempotencyMiddleware
                     var alreadyCached = await store.TryGetAsync(key, context.RequestAborted);
                     if (alreadyCached is not null)
                     {
+                        if (!IsCompatibleEndpoint(alreadyCached.Endpoint, requestFingerprint))
+                        {
+                            await WriteUnprocessableMismatchAsync(context);
+                            return;
+                        }
+
                         context.Response.StatusCode = alreadyCached.StatusCode;
                         context.Response.ContentType = alreadyCached.ContentType;
                         await context.Response.WriteAsync(alreadyCached.Body, context.RequestAborted);
@@ -84,6 +112,12 @@ public sealed class IdempotencyMiddleware
             var cached = await store.TryGetAsync(key, context.RequestAborted);
             if (cached is not null)
             {
+                if (!IsCompatibleEndpoint(cached.Endpoint, requestFingerprint))
+                {
+                    await WriteUnprocessableMismatchAsync(context);
+                    return;
+                }
+
                 _logger.LogInformation("Replaying idempotent response for key {Key}", key);
                 context.Response.StatusCode = cached.StatusCode;
                 context.Response.ContentType = cached.ContentType;
@@ -113,7 +147,7 @@ public sealed class IdempotencyMiddleware
             {
                 var saved = await store.TrySaveAsync(
                     key,
-                    $"{context.Request.Method} {context.Request.Path}",
+                    requestFingerprint,
                     context.Response.StatusCode,
                     context.Response.ContentType ?? "application/json",
                     bodyText,
@@ -148,6 +182,44 @@ public sealed class IdempotencyMiddleware
                 _locks.TryRemove(key, out _);
             }
         }
+    }
+
+    private static async Task<string> BuildEndpointFingerprintAsync(HttpContext context)
+    {
+        context.Request.EnableBuffering();
+        string bodyHash = string.Empty;
+        if (context.Request.Body.CanSeek)
+        {
+            context.Request.Body.Position = 0;
+            var hashBytes = await System.Security.Cryptography.SHA256.HashDataAsync(context.Request.Body, context.RequestAborted);
+            context.Request.Body.Position = 0;
+            bodyHash = Convert.ToHexString(hashBytes).ToLowerInvariant();
+        }
+        return $"{context.Request.Method} {context.Request.Path}#{bodyHash}";
+    }
+
+    private static bool IsCompatibleEndpoint(string? storedEndpoint, string currentFingerprint)
+    {
+        if (string.IsNullOrWhiteSpace(storedEndpoint))
+            return true;
+
+        // Legacy rows without '#bodyHash' match prefix; new rows match full method+path+bodyHash
+        if (!storedEndpoint.Contains('#'))
+        {
+            var currentPrefix = currentFingerprint.Split('#')[0];
+            return string.Equals(storedEndpoint, currentPrefix, StringComparison.OrdinalIgnoreCase);
+        }
+
+        return string.Equals(storedEndpoint, currentFingerprint, StringComparison.Ordinal);
+    }
+
+    private static async Task WriteUnprocessableMismatchAsync(HttpContext context)
+    {
+        context.Response.StatusCode = StatusCodes.Status422UnprocessableEntity;
+        context.Response.ContentType = "application/json";
+        await context.Response.WriteAsync(
+            "{\"success\":false,\"message\":\"Idempotency-Key cannot be reused with a different endpoint or request payload.\"}",
+            context.RequestAborted);
     }
 
     private async Task WriteConflictAsync(HttpContext context, string key)

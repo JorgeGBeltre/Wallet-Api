@@ -8,6 +8,7 @@ namespace WalletApp.Domain.Enums
         PasswordReset,
         TransactionConfirm,
         Login2fa,
-        MnemonicExport
+        MnemonicExport,
+        AccountDeletion
     }
 }

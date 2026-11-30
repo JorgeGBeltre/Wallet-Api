@@ -32,12 +32,15 @@ public sealed class GetSignupStatusQueryHandler
         CancellationToken cancellationToken)
     {
         User? user = null;
+        SignupSession? session = null;
 
         if (!string.IsNullOrWhiteSpace(request.SessionToken))
         {
-            var session = await _signupSessionRepository.GetByTokenAsync(request.SessionToken);
-            if (session != null)
-                user = await _userRepository.GetByIdAsync(session.UserId);
+            session = await _signupSessionRepository.GetByTokenAsync(request.SessionToken);
+            if (session is null || session.IsCompleted || session.ExpiresAt <= DateTime.UtcNow)
+                return new Error("Session.Expired", "Onboarding session is invalid, expired, or already completed.");
+
+            user = await _userRepository.GetByIdAsync(session.UserId);
         }
 
         if (user == null && !string.IsNullOrWhiteSpace(request.Email))
@@ -50,7 +53,11 @@ public sealed class GetSignupStatusQueryHandler
             user = await _userRepository.GetByPhoneAsync(request.Phone.Trim());
         }
 
-        if (user == null)
+        if (user == null || user.IsDeleted || string.Equals(user.AccountStatus, "DELETED", StringComparison.OrdinalIgnoreCase))
+            return new Error("User.NotFound", "User or onboarding session not found.");
+
+        // Prevent unauthenticated account/PII enumeration on active accounts without a valid session token
+        if (session is null && user.IsActive)
             return new Error("User.NotFound", "User or onboarding session not found.");
 
         var nextStep = _activationService.GetNextOnboardingStep(user);
@@ -63,8 +70,8 @@ public sealed class GetSignupStatusQueryHandler
             PhoneVerified: user.PhoneVerified,
             TermsAccepted: user.TermsAccepted,
             WalletActivated: user.WalletActivated,
-            MaskedEmail: MaskEmail(user.Email),
-            MaskedPhone: MaskPhone(user.Phone),
+            MaskedEmail: session is not null ? MaskEmail(user.Email) : null,
+            MaskedPhone: session is not null ? MaskPhone(user.Phone) : null,
             CanActivateWallet: canActivate);
     }
 

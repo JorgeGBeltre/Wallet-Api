@@ -289,6 +289,19 @@ public sealed class AuthController : ControllerBase
     }
 
     /// <summary>
+    /// Sends a dedicated single-use OTP to the authenticated user's verified email/phone to authorize account deletion
+    /// (particularly for Google/Phone accounts that do not have a user-chosen password).
+    /// </summary>
+    [HttpPost("account/request-delete-otp")]
+    [Authorize]
+    public async Task<IActionResult> RequestDeleteAccountOtp(CancellationToken ct)
+    {
+        var ip = HttpContext.Connection.RemoteIpAddress?.ToString() ?? "127.0.0.1";
+        var result = await _sender.Send(new RequestAccountDeletionOtpCommand(CurrentUserId, ip), ct);
+        return result.IsSuccess ? Ok(new { Message = "Deletion verification code sent." }) : BadRequest(result.Error);
+    }
+
+    /// <summary>
     /// Permanently deletes the authenticated user's account, revokes all sessions/tokens,
     /// deactivates stored payment cards, and anonymizes PII while preserving audit/ledger integrity.
     /// </summary>
@@ -310,7 +323,8 @@ public sealed class AuthController : ControllerBase
             request?.Password,
             request?.GoogleIdToken,
             request?.Confirmation,
-            ip), ct);
+            ip,
+            request?.OtpCode), ct);
 
         if (!result.IsSuccess)
             return BadRequest(result.Error);
@@ -343,5 +357,6 @@ public sealed record ChangePasswordRequest(string CurrentPassword, string NewPas
 public sealed record DeleteAccountRequest(
     string? Password = null,
     string? GoogleIdToken = null,
-    string? Confirmation = null);
+    string? Confirmation = null,
+    string? OtpCode = null);
 

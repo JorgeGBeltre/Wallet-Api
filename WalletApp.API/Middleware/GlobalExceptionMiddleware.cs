@@ -38,6 +38,9 @@ public sealed class GlobalExceptionMiddleware
 
     private async Task HandleExceptionAsync(HttpContext context, Exception exception)
     {
+        if (context.Response.HasStarted)
+            return;
+
         var (statusCode, title) = exception switch
         {
             KeyNotFoundException => (HttpStatusCode.NotFound, "Resource not found."),
@@ -46,8 +49,10 @@ public sealed class GlobalExceptionMiddleware
             _ => (HttpStatusCode.InternalServerError, "An unexpected error occurred.")
         };
 
-        var message = statusCode == HttpStatusCode.InternalServerError && !_env.IsDevelopment()
-            ? "An unexpected error occurred. Please try again later."
+        var message = !_env.IsDevelopment()
+            ? (statusCode == HttpStatusCode.InternalServerError
+                ? "An unexpected error occurred. Please try again later."
+                : title)
             : exception.Message;
 
         var envelope = new WalletApp.API.Filters.ApiResponseEnvelope<object>(

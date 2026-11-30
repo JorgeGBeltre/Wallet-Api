@@ -84,6 +84,54 @@ public static class ProductionConfigValidator
                 problems.Add("Stripe:WebhookSecret must be set when Stripe:Enabled=true.");
         }
 
+        // Swapped.com API & webhook secret when Swapped:Enabled is explicitly true.
+        if (string.Equals(config["Swapped:Enabled"], "true", StringComparison.OrdinalIgnoreCase))
+        {
+            var swappedKey = config["Swapped:ApiKey"];
+            if (string.IsNullOrWhiteSpace(swappedKey) ||
+                swappedKey.Contains("your_", StringComparison.OrdinalIgnoreCase) ||
+                swappedKey.Contains("default", StringComparison.OrdinalIgnoreCase) ||
+                swappedKey.StartsWith("CHANGE_ME", StringComparison.OrdinalIgnoreCase))
+            {
+                problems.Add("Swapped:ApiKey must be set to a real value when Swapped:Enabled=true.");
+            }
+
+            var swappedSecret = !string.IsNullOrWhiteSpace(config["Swapped:WebhookSecret"])
+                ? config["Swapped:WebhookSecret"]
+                : config["Swapped:SecretKey"];
+            if (string.IsNullOrWhiteSpace(swappedSecret) ||
+                swappedSecret.Contains("your_", StringComparison.OrdinalIgnoreCase) ||
+                swappedSecret.Contains("default", StringComparison.OrdinalIgnoreCase) ||
+                swappedSecret.StartsWith("CHANGE_ME", StringComparison.OrdinalIgnoreCase))
+            {
+                problems.Add("Swapped:SecretKey (or Swapped:WebhookSecret) must be set to a real value when Swapped:Enabled=true.");
+            }
+        }
+
+        // Swapped.com API & webhook secret when Swapped:Enabled is explicitly true.
+        if (string.Equals(config["Swapped:Enabled"], "true", StringComparison.OrdinalIgnoreCase))
+        {
+            var swappedKey = config["Swapped:ApiKey"];
+            if (string.IsNullOrWhiteSpace(swappedKey) ||
+                swappedKey.Contains("your_", StringComparison.OrdinalIgnoreCase) ||
+                swappedKey.Contains("default", StringComparison.OrdinalIgnoreCase) ||
+                swappedKey.StartsWith("CHANGE_ME", StringComparison.OrdinalIgnoreCase))
+            {
+                problems.Add("Swapped:ApiKey must be set to a real value when Swapped:Enabled=true.");
+            }
+
+            var swappedSecret = !string.IsNullOrWhiteSpace(config["Swapped:WebhookSecret"])
+                ? config["Swapped:WebhookSecret"]
+                : config["Swapped:SecretKey"];
+            if (string.IsNullOrWhiteSpace(swappedSecret) ||
+                swappedSecret.Contains("your_", StringComparison.OrdinalIgnoreCase) ||
+                swappedSecret.Contains("default", StringComparison.OrdinalIgnoreCase) ||
+                swappedSecret.StartsWith("CHANGE_ME", StringComparison.OrdinalIgnoreCase))
+            {
+                problems.Add("Swapped:SecretKey (or Swapped:WebhookSecret) must be set to a real value when Swapped:Enabled=true.");
+            }
+        }
+
         // Without a real SMTP host the app falls back to a log-only email sender, so OTP and
         // verification codes would never reach users — broken auth in production.
         if (string.IsNullOrWhiteSpace(config["Email:Host"]))

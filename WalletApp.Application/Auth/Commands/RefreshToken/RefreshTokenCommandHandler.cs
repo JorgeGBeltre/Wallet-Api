@@ -46,8 +46,21 @@ internal sealed class RefreshTokenCommandHandler : IRequestHandler<RefreshTokenC
         if (user is null)
             return new Error("User.NotFound", "User not found.");
 
-        var sessions = await _sessionRepository.FindAsync(
-            s => s.UserId == userId && s.IsActive && s.ExpiresAt > DateTime.UtcNow);
+        if (user.IsDeleted ||
+            string.Equals(user.AccountStatus, "DELETED", StringComparison.OrdinalIgnoreCase) ||
+            (!user.IsActive && !string.Equals(user.AccountStatus, "PENDING_VERIFICATION", StringComparison.OrdinalIgnoreCase)))
+        {
+            return new Error("Auth.AccountInactive", "Account is deactivated.");
+        }
+
+        if (user.IsLocked && user.LockedUntil.HasValue && user.LockedUntil.Value > DateTime.UtcNow)
+            return new Error("Auth.AccountLocked", $"Account is locked until {user.LockedUntil.Value:u}.");
+
+        var sessions = (await _sessionRepository.FindAsync(
+            s => s.UserId == userId && s.IsActive && s.ExpiresAt > DateTime.UtcNow))
+            .OrderByDescending(s => s.CreatedAt)
+            .Take(10)
+            .ToList();
 
         UserSession? matchingSession = null;
         foreach (var session in sessions)
@@ -61,9 +74,10 @@ internal sealed class RefreshTokenCommandHandler : IRequestHandler<RefreshTokenC
 
         if (matchingSession is null)
         {
-            // Security requirement: Refresh token reuse detection
-            // Check if the presented token belongs to an already revoked/used session
-            var inactiveSessions = await _sessionRepository.FindAsync(s => s.UserId == userId && !s.IsActive);
+            // Security requirement: Refresh token reuse detection (bounded to recent inactive sessions to prevent BCrypt CPU DoS)
+            var inactiveSessions = (await _sessionRepository.FindAsync(s => s.UserId == userId && !s.IsActive))
+                .OrderByDescending(s => s.CreatedAt)
+                .Take(10);
             bool isReused = false;
             foreach (var session in inactiveSessions)
             {

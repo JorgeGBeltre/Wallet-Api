@@ -23,8 +23,9 @@ namespace WalletApp.Infrastructure.Data.Repositories
 
         public async Task<decimal> GetBalanceAsync(Guid userId, string currency)
         {
+            var normalized = (currency ?? string.Empty).Trim().ToUpperInvariant();
             return await _context.Set<LedgerEntry>()
-                .Where(e => e.UserId == userId && e.Currency == currency)
+                .Where(e => e.UserId == userId && e.Currency.ToUpper() == normalized)
                 .SumAsync(e => (decimal?)e.Amount) ?? 0m;
         }
 

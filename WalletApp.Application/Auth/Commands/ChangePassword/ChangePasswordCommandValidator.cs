@@ -10,7 +10,8 @@ public sealed class ChangePasswordCommandValidator : AbstractValidator<ChangePas
             .NotEmpty().WithMessage("User ID is required.");
 
         RuleFor(x => x.CurrentPassword)
-            .NotEmpty().WithMessage("Current password is required.");
+            .NotEmpty().WithMessage("Current password is required.")
+            .MaximumLength(256).WithMessage("Current password must not exceed 256 characters.");
 
         RuleFor(x => x.NewPassword)
             .NotEmpty().WithMessage("New password is required.")

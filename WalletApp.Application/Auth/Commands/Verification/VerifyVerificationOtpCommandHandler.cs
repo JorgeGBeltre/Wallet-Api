@@ -54,8 +54,10 @@ public sealed class VerifyVerificationOtpCommandHandler
         if (!string.IsNullOrWhiteSpace(request.SessionToken))
         {
             session = await _signupSessionRepository.GetByTokenAsync(request.SessionToken);
-            if (session != null)
-                user = await _userRepository.GetByIdAsync(session.UserId);
+            if (session is null || session.IsCompleted || session.ExpiresAt <= DateTime.UtcNow)
+                return new Error("Session.Expired", "Onboarding session is invalid, expired, or already completed.");
+
+            user = await _userRepository.GetByIdAsync(session.UserId);
         }
 
         if (user == null && !string.IsNullOrWhiteSpace(request.Email))
@@ -68,8 +70,14 @@ public sealed class VerifyVerificationOtpCommandHandler
             user = await _userRepository.GetByPhoneAsync(request.Phone.Trim());
         }
 
-        if (user == null)
+        if (user == null || user.IsDeleted || string.Equals(user.AccountStatus, "DELETED", StringComparison.OrdinalIgnoreCase))
             return new Error("User.NotFound", "User or onboarding session not found.");
+
+        if (user.IsLocked && user.LockedUntil.HasValue && user.LockedUntil.Value > DateTime.UtcNow)
+            return new Error("Auth.AccountLocked", $"Account is locked until {user.LockedUntil.Value:u}.");
+
+        if (session is null && user.IsActive)
+            return new Error("Auth.SessionRequired", "A valid onboarding session token is required.");
 
         var isPhone = string.Equals(request.Purpose, "PHONE", StringComparison.OrdinalIgnoreCase);
         var purpose = isPhone ? OtpPurpose.PhoneVerification : OtpPurpose.EmailVerification;

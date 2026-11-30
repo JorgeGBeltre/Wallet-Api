@@ -18,16 +18,18 @@ namespace WalletApp.Application.Services
         public async Task<bool> CreditAsync(
             Guid userId, string currency, decimal amount, string entryType, string reference, string? description = null)
         {
-            if (amount <= 0 || string.IsNullOrWhiteSpace(reference))
+            if (amount <= 0 || string.IsNullOrWhiteSpace(reference) || string.IsNullOrWhiteSpace(currency))
                 return false;
+
+            var normalizedCurrency = currency.Trim().ToUpperInvariant();
 
             if (_ledgerRepository is ILedgerLockRepository lockedRepo)
             {
                 return await lockedRepo.ExecuteWithAccountLockAsync(
-                    userId, currency, () => CreditCoreAsync(userId, currency, amount, entryType, reference, description));
+                    userId, normalizedCurrency, () => CreditCoreAsync(userId, normalizedCurrency, amount, entryType, reference, description));
             }
 
-            return await CreditCoreAsync(userId, currency, amount, entryType, reference, description);
+            return await CreditCoreAsync(userId, normalizedCurrency, amount, entryType, reference, description);
         }
 
         private async Task<bool> CreditCoreAsync(
@@ -53,16 +55,18 @@ namespace WalletApp.Application.Services
         public async Task<bool> DebitAsync(
             Guid userId, string currency, decimal amount, string entryType, string reference, string? description = null)
         {
-            if (amount <= 0 || string.IsNullOrWhiteSpace(reference))
+            if (amount <= 0 || string.IsNullOrWhiteSpace(reference) || string.IsNullOrWhiteSpace(currency))
                 return false;
+
+            var normalizedCurrency = currency.Trim().ToUpperInvariant();
 
             if (_ledgerRepository is ILedgerLockRepository lockedRepo)
             {
                 return await lockedRepo.ExecuteWithAccountLockAsync(
-                    userId, currency, () => DebitCoreAsync(userId, currency, amount, entryType, reference, description));
+                    userId, normalizedCurrency, () => DebitCoreAsync(userId, normalizedCurrency, amount, entryType, reference, description));
             }
 
-            return await DebitCoreAsync(userId, currency, amount, entryType, reference, description);
+            return await DebitCoreAsync(userId, normalizedCurrency, amount, entryType, reference, description);
         }
 
         private async Task<bool> DebitCoreAsync(
@@ -90,6 +94,11 @@ namespace WalletApp.Application.Services
         }
 
         public Task<decimal> GetBalanceAsync(Guid userId, string currency)
-            => _ledgerRepository.GetBalanceAsync(userId, currency);
+        {
+            if (string.IsNullOrWhiteSpace(currency))
+                return Task.FromResult(0m);
+
+            return _ledgerRepository.GetBalanceAsync(userId, currency.Trim().ToUpperInvariant());
+        }
     }
 }

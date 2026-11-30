@@ -56,16 +56,14 @@ internal sealed class GoogleLoginCommandHandler : IRequestHandler<GoogleLoginCom
         {
             // Brand-new Google user (first sign-in). Create the account INACTIVE and email
             // a one-time code so we can confirm the address is real before issuing tokens.
-            var salt = new byte[16];
-            System.Security.Cryptography.RandomNumberGenerator.Fill(salt);
-
             user = new User
             {
                 Email = payload.Email.ToLowerInvariant(),
                 FullName = payload.Name ?? payload.Email,
                 GoogleId = payload.Subject,
-                PasswordHash = _argon2Service.HashPassword(Guid.NewGuid().ToString(), salt),
-                PasswordSalt = salt,
+                PasswordHash = string.Empty,
+                PasswordSalt = Array.Empty<byte>(),
+                AccountStatus = "AWAITING_GOOGLE_ACTIVATION",
                 IsActive = false,
                 KycStatus = "PENDING"
             };
@@ -95,7 +93,21 @@ internal sealed class GoogleLoginCommandHandler : IRequestHandler<GoogleLoginCom
             return new Error("Auth.AccountLocked", $"Account is locked until {user.LockedUntil.Value:u}.");
 
         if (!user.IsActive)
+        {
+            if (string.Equals(user.AccountStatus, "AWAITING_GOOGLE_ACTIVATION", StringComparison.Ordinal))
+            {
+                var resendCode = await _otpService.GenerateOtpAsync(user.Id, OtpPurpose.AccountActivation, request.IpAddress);
+                await _otpNotificationService.SendOtpAsync(
+                    user.Email,
+                    string.IsNullOrWhiteSpace(user.Phone) ? null : user.Phone,
+                    resendCode,
+                    OtpPurpose.AccountActivation);
+                await _unitOfWork.SaveChangesAsync(cancellationToken);
+                return new AuthResponse(true, null, null, user.Email, user.FullName, null, user.Id, user.KycStatus);
+            }
+
             return new Error("Auth.AccountInactive", "Account is deactivated or pending activation.");
+        }
 
         if (string.IsNullOrEmpty(user.GoogleId))
         {

@@ -46,12 +46,15 @@ public sealed class SendVerificationOtpCommandHandler
         CancellationToken cancellationToken)
     {
         User? user = null;
+        SignupSession? session = null;
 
         if (!string.IsNullOrWhiteSpace(request.SessionToken))
         {
-            var session = await _signupSessionRepository.GetByTokenAsync(request.SessionToken);
-            if (session != null)
-                user = await _userRepository.GetByIdAsync(session.UserId);
+            session = await _signupSessionRepository.GetByTokenAsync(request.SessionToken);
+            if (session is null || session.IsCompleted || session.ExpiresAt <= DateTime.UtcNow)
+                return new Error("Session.Expired", "Onboarding session is invalid, expired, or already completed.");
+
+            user = await _userRepository.GetByIdAsync(session.UserId);
         }
 
         if (user == null && !string.IsNullOrWhiteSpace(request.Email))
@@ -64,18 +67,43 @@ public sealed class SendVerificationOtpCommandHandler
             user = await _userRepository.GetByPhoneAsync(request.Phone.Trim());
         }
 
-        if (user == null)
+        if (user == null || user.IsDeleted || string.Equals(user.AccountStatus, "DELETED", StringComparison.OrdinalIgnoreCase))
             return new Error("User.NotFound", "User or onboarding session not found.");
+
+        if (user.IsLocked && user.LockedUntil.HasValue && user.LockedUntil.Value > DateTime.UtcNow)
+            return new Error("Auth.AccountLocked", $"Account is locked until {user.LockedUntil.Value:u}.");
+
+        // Security: never allow unauthenticated OTP dispatch or phone mutation on an active account without a valid SignupSession.
+        if (session is null && user.IsActive)
+            return new Error("Auth.SessionRequired", "A valid onboarding session token is required.");
 
         var isPhone = string.Equals(request.Purpose, "PHONE", StringComparison.OrdinalIgnoreCase);
         var purpose = isPhone ? OtpPurpose.PhoneVerification : OtpPurpose.EmailVerification;
 
-        if (isPhone && !string.IsNullOrWhiteSpace(request.Phone) && user.Phone != request.Phone.Trim())
+        if (isPhone && !string.IsNullOrWhiteSpace(request.Phone))
         {
-            user.Phone = request.Phone.Trim();
-            _userRepository.Update(user);
-            await _unitOfWork.SaveChangesAsync(cancellationToken);
+            var trimmedPhone = request.Phone.Trim();
+            if (!string.Equals(user.Phone, trimmedPhone, StringComparison.Ordinal))
+            {
+                if (session is null || user.IsActive || user.PhoneVerified)
+                {
+                    return new Error("Auth.PhoneImmutable", "Phone number cannot be modified without an unverified onboarding session.");
+                }
+
+                var existingPhoneOwner = await _userRepository.GetByPhoneAsync(trimmedPhone);
+                if (existingPhoneOwner is not null && existingPhoneOwner.Id != user.Id)
+                {
+                    return new Error("Auth.PhoneAlreadyInUse", "This phone number is already associated with another account.");
+                }
+
+                user.Phone = trimmedPhone;
+                _userRepository.Update(user);
+                await _unitOfWork.SaveChangesAsync(cancellationToken);
+            }
         }
+
+        if (isPhone && string.IsNullOrWhiteSpace(user.Phone))
+            return new Error("Auth.PhoneRequired", "A valid phone number is required for phone verification.");
 
         var otp = await _otpService.GenerateOtpAsync(user.Id, purpose, request.IpAddress);
 

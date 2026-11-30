@@ -52,8 +52,23 @@ public class CardService : ICardService
         var card = await _cardRepository.GetByIdAsync(cardId);
         if (card is null || card.UserId != userId) return false;
 
+        bool wasDefault = card.IsDefault;
         card.IsActive = false;
+        card.IsDefault = false;
+        card.CardToken = $"del_{card.Id:N}";
         _cardRepository.Update(card);
+
+        if (wasDefault)
+        {
+            var remainingActive = (await _cardRepository.GetByUserIdAsync(userId))
+                .FirstOrDefault(c => c.Id != card.Id && c.IsActive);
+            if (remainingActive is not null)
+            {
+                remainingActive.IsDefault = true;
+                _cardRepository.Update(remainingActive);
+            }
+        }
+
         await _unitOfWork.SaveChangesAsync();
         return true;
     }

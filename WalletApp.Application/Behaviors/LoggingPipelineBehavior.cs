@@ -24,7 +24,9 @@ public sealed class LoggingPipelineBehavior<TRequest, TResponse>
     {
         var requestName = typeof(TRequest).Name;
 
-        _logger.LogInformation("Handling {RequestName} {@Request}", requestName, request);
+        // Security: never destructure {@Request} — MediatR commands carry passwords, OTP/TOTP codes,
+        // refresh/OAuth tokens, card tokens, and raw KYC payloads.
+        _logger.LogInformation("Handling {RequestName}", requestName);
 
         var stopwatch = System.Diagnostics.Stopwatch.StartNew();
 

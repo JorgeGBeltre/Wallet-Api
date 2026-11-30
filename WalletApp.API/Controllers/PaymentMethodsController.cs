@@ -55,7 +55,7 @@ public class PaymentMethodsController : ControllerBase
     public async Task<IActionResult> GetCustomerPaymentMethods(Guid customerId, CancellationToken cancellationToken)
     {
         // Enforce user can only access their own payment methods unless admin
-        if (customerId != CurrentUserId && !User.IsInRole("Administrator"))
+        if (customerId != CurrentUserId && !User.IsInRole("Administrator") && !User.IsInRole("Admin"))
         {
             return Forbid();
         }

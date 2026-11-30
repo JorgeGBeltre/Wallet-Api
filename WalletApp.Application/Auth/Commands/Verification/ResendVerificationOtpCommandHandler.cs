@@ -49,12 +49,15 @@ public sealed class ResendVerificationOtpCommandHandler
         CancellationToken cancellationToken)
     {
         User? user = null;
+        SignupSession? session = null;
 
         if (!string.IsNullOrWhiteSpace(request.SessionToken))
         {
-            var session = await _signupSessionRepository.GetByTokenAsync(request.SessionToken);
-            if (session != null)
-                user = await _userRepository.GetByIdAsync(session.UserId);
+            session = await _signupSessionRepository.GetByTokenAsync(request.SessionToken);
+            if (session is null || session.IsCompleted || session.ExpiresAt <= DateTime.UtcNow)
+                return new Error("Session.Expired", "Onboarding session is invalid, expired, or already completed.");
+
+            user = await _userRepository.GetByIdAsync(session.UserId);
         }
 
         if (user == null && !string.IsNullOrWhiteSpace(request.Email))
@@ -67,8 +70,14 @@ public sealed class ResendVerificationOtpCommandHandler
             user = await _userRepository.GetByPhoneAsync(request.Phone.Trim());
         }
 
-        if (user == null)
+        if (user == null || user.IsDeleted || string.Equals(user.AccountStatus, "DELETED", StringComparison.OrdinalIgnoreCase))
             return new Error("User.NotFound", "User or onboarding session not found.");
+
+        if (user.IsLocked && user.LockedUntil.HasValue && user.LockedUntil.Value > DateTime.UtcNow)
+            return new Error("Auth.AccountLocked", $"Account is locked until {user.LockedUntil.Value:u}.");
+
+        if (session is null && user.IsActive)
+            return new Error("Auth.SessionRequired", "A valid onboarding session token is required.");
 
         OtpPurpose purpose;
         bool isPhone = false;

@@ -17,18 +17,21 @@ namespace WalletApp.Infrastructure.External.Stripe
         private readonly ILogger<StripeService> _logger;
         private readonly bool _allowSignatureBypass;
 
-        public StripeService(IConfiguration config, ILogger<StripeService> logger)
+        public StripeService(
+            IConfiguration config,
+            ILogger<StripeService> logger,
+            Microsoft.Extensions.Hosting.IHostEnvironment? hostEnv = null)
         {
             var apiKey = config["Stripe:SecretKey"] ?? "";
             StripeConfiguration.ApiKey = apiKey;
             _webhookSecret = config["Stripe:WebhookSecret"] ?? "";
             _logger = logger;
 
-            // The signature bypass is a test-only affordance. It is DISABLED in Production so a
-            // forged "Stripe-Signature: bypass_signature_for_testing" header can never skip
-            // verification and credit an arbitrary account.
-            var env = Environment.GetEnvironmentVariable("ASPNETCORE_ENVIRONMENT");
-            _allowSignatureBypass = !string.Equals(env, "Production", StringComparison.OrdinalIgnoreCase);
+            // The signature bypass is strictly a test-only affordance (unit tests with null hostEnv
+            // or IntegrationTests running in the "Testing" environment). Never active in Development,
+            // Staging, or Production.
+            _allowSignatureBypass = hostEnv is null ||
+                string.Equals(hostEnv.EnvironmentName, "Testing", StringComparison.OrdinalIgnoreCase);
         }
 
         public async Task<StripePaymentIntentResponse> CreatePaymentIntentAsync(Guid userId, StripeCreatePaymentIntentRequest request)

@@ -45,7 +45,7 @@ services:
     environment:
       - ASPNETCORE_ENVIRONMENT=${ASPNETCORE_ENVIRONMENT:-Development}
       - Database__AutoMigrate=${Database__AutoMigrate:-true}
-      - ReverseProxy__TrustForwardedHeaders=${ReverseProxy__TrustForwardedHeaders:-true}
+      - ReverseProxy__TrustForwardedHeaders=${ReverseProxy__TrustForwardedHeaders:-false}
       - ConnectionStrings__DefaultConnection=${ConnectionStrings__DefaultConnection:-Host=db;Port=5432;Database=walletapp;Username=walletapp;Password=walletapp123}
       - ConnectionStrings__RedisConnection=${ConnectionStrings__RedisConnection:-redis:6379}
       - Jwt__RsaKeyFile=/app/keys/jwt-signing-key.pem

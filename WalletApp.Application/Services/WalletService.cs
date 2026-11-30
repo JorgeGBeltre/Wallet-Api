@@ -268,18 +268,17 @@ namespace WalletApp.Application.Services
 
         public async Task<SendCryptoResponse> SendCryptoAsync(Guid userId, SendCryptoRequest request)
         {
-            // 1. Verify OTP first
-            bool isOtpValid = await _otpService.VerifyOtpAsync(userId, Domain.Enums.OtpPurpose.TransactionConfirm, request.OtpCode);
-            if (!isOtpValid)
-            {
-                return new SendCryptoResponse(false, null, "Invalid or expired verification OTP.");
-            }
+            if (request.Amount <= 0)
+                return new SendCryptoResponse(false, null, "Transfer amount must be greater than zero.");
+
+            if (string.IsNullOrWhiteSpace(request.ToAddress))
+                return new SendCryptoResponse(false, null, "Invalid destination wallet address.");
 
             var requestedNet = (request.BlockchainNetwork ?? string.Empty).Trim().ToUpperInvariant();
             bool isUsdc = string.Equals(request.TokenSymbol, "USDC", StringComparison.OrdinalIgnoreCase)
                           || requestedNet is "USDC_ETH" or "USDC_SOL";
 
-            // 2. Fetch Wallet (exact match first, then chain-family fallback for aliases / USDC_*)
+            // 1. Fetch Wallet before consuming single-use OTP so typos/missing network don't burn the code
             var wallet = await _walletRepository.GetPrimaryWalletAsync(userId, requestedNet);
             if (wallet == null)
             {
@@ -301,6 +300,13 @@ namespace WalletApp.Application.Services
             if (wallet == null)
             {
                 return new SendCryptoResponse(false, null, $"No active wallet found for network: {request.BlockchainNetwork}");
+            }
+
+            // 2. Verify single-use OTP only after input & wallet checks succeed
+            bool isOtpValid = await _otpService.VerifyOtpAsync(userId, Domain.Enums.OtpPurpose.TransactionConfirm, request.OtpCode);
+            if (!isOtpValid)
+            {
+                return new SendCryptoResponse(false, null, "Invalid or expired verification OTP.");
             }
 
             var chainNet = wallet.BlockchainNetwork.ToUpperInvariant();
@@ -401,15 +407,28 @@ namespace WalletApp.Application.Services
                 .Select(w => w.PublicAddress)
                 .ToHashSet(StringComparer.OrdinalIgnoreCase);
 
-            var txs = (await _transactionRepository.FindAsync(
-                t => (t.FromWalletId.HasValue && walletIds.Contains(t.FromWalletId.Value))
-                    || (t.ToAddress != null && addresses.Contains(t.ToAddress)))).ToList();
+            IReadOnlyList<Transaction> pageRows;
+            int total;
 
-            var total = txs.Count;
-            var items = txs
-                .OrderByDescending(t => t.CreatedAt)
-                .Skip((page - 1) * pageSize)
-                .Take(pageSize)
+            if (_transactionRepository is IPagedTransactionRepository pagedRepo)
+            {
+                (pageRows, total) = await pagedRepo.GetPagedHistoryAsync(walletIds, addresses.ToList(), page, pageSize);
+            }
+            else
+            {
+                var txs = (await _transactionRepository.FindAsync(
+                    t => (t.FromWalletId.HasValue && walletIds.Contains(t.FromWalletId.Value))
+                        || (t.ToAddress != null && addresses.Contains(t.ToAddress)))).ToList();
+
+                total = txs.Count;
+                pageRows = txs
+                    .OrderByDescending(t => t.CreatedAt)
+                    .Skip((page - 1) * pageSize)
+                    .Take(pageSize)
+                    .ToList();
+            }
+
+            var items = pageRows
                 .Select(t =>
                 {
                     var isIncoming = addresses.Contains(t.ToAddress)

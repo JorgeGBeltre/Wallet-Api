@@ -17,16 +17,31 @@ namespace WalletApp.API.Controllers
         private readonly IStripeService _stripeService;
         private readonly ILedgerService _ledgerService;
         private readonly IPaymentService _paymentService;
+        private readonly IHostEnvironment? _env;
+        private readonly ILogger<StripeController>? _logger;
+        private readonly WalletApp.Domain.Interfaces.IAuditLogRepository? _auditLogRepository;
+        private readonly WalletApp.Domain.Interfaces.IUnitOfWork? _unitOfWork;
 
         public StripeController(
             IStripeService stripeService,
             ILedgerService ledgerService,
-            IPaymentService paymentService)
+            IPaymentService paymentService,
+            IHostEnvironment? env = null,
+            ILogger<StripeController>? logger = null,
+            WalletApp.Domain.Interfaces.IAuditLogRepository? auditLogRepository = null,
+            WalletApp.Domain.Interfaces.IUnitOfWork? unitOfWork = null)
         {
             _stripeService = stripeService;
             _ledgerService = ledgerService;
             _paymentService = paymentService;
+            _env = env;
+            _logger = logger;
+            _auditLogRepository = auditLogRepository;
+            _unitOfWork = unitOfWork;
         }
+
+        private string SafeErrorMessage(Exception ex, string productionFallback)
+            => _env?.IsProduction() == true ? productionFallback : ex.Message;
 
         private Guid CurrentUserId => Guid.Parse(User.FindFirstValue("sub")!);
 
@@ -50,7 +65,7 @@ namespace WalletApp.API.Controllers
             }
             catch (Exception ex)
             {
-                return BadRequest(new { Message = ex.Message });
+                return BadRequest(new { Message = SafeErrorMessage(ex, "Unable to initialize Stripe payment.") });
             }
         }
 
@@ -96,9 +111,31 @@ namespace WalletApp.API.Controllers
 
                 case StripeLedgerAction.Debit:
                     // Debit user's balance on refund/reversal.
-                    await _ledgerService.DebitAsync(
+                    var debited = await _ledgerService.DebitAsync(
                         evResult.UserId, evResult.Currency, evResult.Amount,
                         "STRIPE_REFUND", evResult.Reference, "Stripe refund");
+                    if (!debited)
+                    {
+                        _logger?.LogCritical(
+                            "Stripe refund debit could not be applied (insufficient balance or duplicate) for User {UserId}, Ref {Ref}, Amount {Amount} {Currency}",
+                            evResult.UserId, evResult.Reference, evResult.Amount, evResult.Currency);
+                        var auditRepo = _auditLogRepository ?? HttpContext?.RequestServices?.GetService<WalletApp.Domain.Interfaces.IAuditLogRepository>();
+                        var uow = _unitOfWork ?? HttpContext?.RequestServices?.GetService<WalletApp.Domain.Interfaces.IUnitOfWork>();
+                        if (auditRepo is not null && uow is not null)
+                        {
+                            await auditRepo.AddAsync(new WalletApp.Domain.Entities.AuditLog
+                            {
+                                UserId = evResult.UserId,
+                                Action = "STRIPE_REFUND_DEBIT_UNAPPLIED",
+                                ResourceType = "Ledger",
+                                ResourceId = evResult.Reference,
+                                Metadata = $"Refund/chargeback debit of {evResult.Amount} {evResult.Currency} could not be applied.",
+                                Severity = "CRITICAL",
+                                CreatedAt = DateTime.UtcNow
+                            });
+                            await uow.SaveChangesAsync();
+                        }
+                    }
                     break;
 
                 case StripeLedgerAction.Fail:

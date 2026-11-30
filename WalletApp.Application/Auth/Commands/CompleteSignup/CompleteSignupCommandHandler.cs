@@ -82,8 +82,23 @@ public sealed class CompleteSignupCommandHandler
             }
         }
 
-        if (user == null)
+        if (user == null || user.IsDeleted || user.AccountStatus == "DELETED")
             return new Error("User.NotFound", "User or onboarding session not found.");
+
+        if (user.IsLocked && user.LockedUntil.HasValue && user.LockedUntil.Value > DateTime.UtcNow)
+            return new Error("Auth.AccountLocked", $"Account is locked until {user.LockedUntil.Value:u}.");
+
+        if (user.IsActive)
+        {
+            bool isPhoneAccount = (string.IsNullOrWhiteSpace(user.PasswordHash)
+                                   || user.Email.EndsWith("@walletapp.internal", StringComparison.OrdinalIgnoreCase))
+                                  && string.IsNullOrWhiteSpace(user.GoogleId);
+
+            if (user.TotpEnabled || !user.PhoneVerified || !isPhoneAccount)
+            {
+                return new Error("Auth.UsePrimarySignIn", "This account requires password or two-factor authentication.");
+            }
+        }
 
         if (!_activationService.CanActivateWallet(user))
         {
@@ -149,10 +164,11 @@ public sealed class CompleteSignupCommandHandler
         {
             try
             {
+                var safeName = System.Net.WebUtility.HtmlEncode(user.FullName);
                 await _emailSender.SendAsync(
                     user.Email,
                     "Welcome to Wallet App - Your Wallet is Ready!",
-                    $"<h1>Welcome, {user.FullName}!</h1><p>Your wallet has been activated and is ready to use.</p>");
+                    $"<h1>Welcome, {safeName}!</h1><p>Your wallet has been activated and is ready to use.</p>");
             }
             catch (Exception ex)
             {

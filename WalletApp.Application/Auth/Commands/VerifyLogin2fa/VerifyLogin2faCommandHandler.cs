@@ -17,6 +17,7 @@ internal sealed class VerifyLogin2faCommandHandler : IRequestHandler<VerifyLogin
     private readonly ICacheService _cacheService;
     private readonly IUnitOfWork _unitOfWork;
     private readonly IGoogleTokenValidator? _googleTokenValidator;
+    private readonly IKeyVaultService? _keyVaultService;
 
     public VerifyLogin2faCommandHandler(
         IUserRepository userRepository,
@@ -26,7 +27,8 @@ internal sealed class VerifyLogin2faCommandHandler : IRequestHandler<VerifyLogin
         ITotpService totpService,
         ICacheService cacheService,
         IUnitOfWork unitOfWork,
-        IGoogleTokenValidator? googleTokenValidator = null)
+        IGoogleTokenValidator? googleTokenValidator = null,
+        IKeyVaultService? keyVaultService = null)
     {
         _userRepository = userRepository;
         _sessionRepository = sessionRepository;
@@ -36,6 +38,7 @@ internal sealed class VerifyLogin2faCommandHandler : IRequestHandler<VerifyLogin
         _cacheService = cacheService;
         _unitOfWork = unitOfWork;
         _googleTokenValidator = googleTokenValidator;
+        _keyVaultService = keyVaultService;
     }
 
     public async Task<Result<AuthResponse>> Handle(VerifyLogin2faCommand request, CancellationToken cancellationToken)
@@ -75,7 +78,8 @@ internal sealed class VerifyLogin2faCommandHandler : IRequestHandler<VerifyLogin
             return new Error("TwoFactor.CodeAlreadyUsed", "This authentication code has already been used. Please wait for a new code.");
         }
 
-        if (!_totpService.VerifyCode(user.TotpSecret, request.Code))
+        var plainTotpSecret = await WalletApp.Application.Auth.Commands.TwoFactor.TotpSecretProtector.UnprotectAsync(user.TotpSecret, _keyVaultService);
+        if (!_totpService.VerifyCode(plainTotpSecret, request.Code))
         {
             // Brute-force protection: repeated wrong TOTP codes lock the account, using the same
             // threshold/duration as the password-based lockout in LoginCommandHandler.

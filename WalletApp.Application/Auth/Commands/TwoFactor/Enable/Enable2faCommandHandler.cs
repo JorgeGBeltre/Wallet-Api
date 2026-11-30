@@ -13,15 +13,18 @@ internal sealed class Enable2faCommandHandler
     private readonly IUserRepository _userRepository;
     private readonly ITotpService _totpService;
     private readonly IUnitOfWork _unitOfWork;
+    private readonly IKeyVaultService? _keyVaultService;
 
     public Enable2faCommandHandler(
         IUserRepository userRepository,
         ITotpService totpService,
-        IUnitOfWork unitOfWork)
+        IUnitOfWork unitOfWork,
+        IKeyVaultService? keyVaultService = null)
     {
         _userRepository = userRepository;
         _totpService = totpService;
         _unitOfWork = unitOfWork;
+        _keyVaultService = keyVaultService;
     }
 
     public async Task<Result<TwoFactorSetupResponse>> Handle(
@@ -38,8 +41,8 @@ internal sealed class Enable2faCommandHandler
         var secret = _totpService.GenerateSecret();
         var otpauthUri = _totpService.BuildOtpAuthUri(secret, user.Email, Issuer);
 
-        // Secret is persisted but TotpEnabled stays false until confirmed via Verify2faCommand.
-        user.TotpSecret = secret;
+        // Secret is encrypted at rest when KeyVaultService is wired; TotpEnabled stays false until confirmed via Verify2faCommand.
+        user.TotpSecret = await TotpSecretProtector.ProtectAsync(secret, _keyVaultService);
         user.UpdatedAt = DateTime.UtcNow;
         _userRepository.Update(user);
         await _unitOfWork.SaveChangesAsync(cancellationToken);

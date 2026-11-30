@@ -21,7 +21,7 @@ public sealed class IdempotencyStore : IIdempotencyStore
 
         return record is null
             ? null
-            : new IdempotentResponse(record.StatusCode, record.ContentType, record.ResponseBody);
+            : new IdempotentResponse(record.StatusCode, record.ContentType, record.ResponseBody, record.Endpoint);
     }
 
     public async Task<bool> TrySaveAsync(

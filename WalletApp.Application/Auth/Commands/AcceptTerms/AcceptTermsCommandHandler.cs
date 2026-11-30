@@ -47,8 +47,10 @@ public sealed class AcceptTermsCommandHandler
         if (!string.IsNullOrWhiteSpace(request.SessionToken))
         {
             session = await _signupSessionRepository.GetByTokenAsync(request.SessionToken);
-            if (session != null)
-                user = await _userRepository.GetByIdAsync(session.UserId);
+            if (session is null || session.IsCompleted || session.ExpiresAt <= DateTime.UtcNow)
+                return new Error("Session.Expired", "Onboarding session is invalid, expired, or already completed.");
+
+            user = await _userRepository.GetByIdAsync(session.UserId);
         }
 
         if (user == null && !string.IsNullOrWhiteSpace(request.Email))
@@ -56,8 +58,11 @@ public sealed class AcceptTermsCommandHandler
             user = await _userRepository.GetByEmailAsync(request.Email.Trim().ToLowerInvariant());
         }
 
-        if (user == null)
+        if (user == null || user.IsDeleted || string.Equals(user.AccountStatus, "DELETED", StringComparison.OrdinalIgnoreCase))
             return new Error("User.NotFound", "User or onboarding session not found.");
+
+        if (session is null && user.IsActive)
+            return new Error("Auth.SessionRequired", "A valid onboarding session token is required.");
 
         user.TermsAccepted = true;
         user.TermsAcceptedAt = DateTime.UtcNow;

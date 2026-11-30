@@ -54,7 +54,19 @@ try
     builder.Services.Configure<ForwardedHeadersOptions>(options =>
     {
         options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
-        if (builder.Configuration.GetValue("ReverseProxy:TrustForwardedHeaders", true))
+        options.ForwardLimit = 1;
+
+        var knownProxies = builder.Configuration.GetSection("ReverseProxy:KnownProxies").Get<string[]>();
+        if (knownProxies is { Length: > 0 })
+        {
+            options.KnownProxies.Clear();
+            foreach (var proxyIp in knownProxies)
+            {
+                if (System.Net.IPAddress.TryParse(proxyIp, out var parsedIp))
+                    options.KnownProxies.Add(parsedIp);
+            }
+        }
+        else if (builder.Configuration.GetValue("ReverseProxy:TrustForwardedHeaders", false))
         {
             options.KnownIPNetworks.Clear();
             options.KnownProxies.Clear();
@@ -153,9 +165,14 @@ try
     {
         options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
 
-        // Global per-IP limiter: protects the whole API from abuse.
+        // Global per-IP limiter: protects the whole API from abuse while exempting health probes.
         options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(context =>
         {
+            if (context.Request.Path.StartsWithSegments("/health", StringComparison.OrdinalIgnoreCase))
+            {
+                return RateLimitPartition.GetNoLimiter("health");
+            }
+
             var ip = context.Connection.RemoteIpAddress?.ToString() ?? "unknown";
             return RateLimitPartition.GetFixedWindowLimiter(ip, _ => new FixedWindowRateLimiterOptions
             {
@@ -169,8 +186,10 @@ try
         // Stricter named policy for sensitive auth/OTP endpoints (brute-force defense).
         options.AddPolicy("auth", context =>
         {
+            var userId = context.User?.FindFirst("sub")?.Value;
             var ip = context.Connection.RemoteIpAddress?.ToString() ?? "unknown";
-            return RateLimitPartition.GetFixedWindowLimiter(ip, _ => new FixedWindowRateLimiterOptions
+            var partitionKey = !string.IsNullOrEmpty(userId) ? $"{userId}:{ip}" : ip;
+            return RateLimitPartition.GetFixedWindowLimiter(partitionKey, _ => new FixedWindowRateLimiterOptions
             {
                 PermitLimit = 10,
                 Window = TimeSpan.FromMinutes(1),
@@ -317,17 +336,14 @@ try
     });
 
     app.UseCors();
-    // Rate limiting can be turned off via RateLimiting:Enabled=false (default: on). Integration
-    // tests disable it because they fire many auth requests from a single loopback IP, which would
-    // otherwise trip the per-IP limiter and fail unrelated assertions with 429. The "auth" policy
-    // and global limiter are still registered (AddRateLimiter above), so [EnableRateLimiting("auth")]
-    // resolves; only enforcement (this middleware) is skipped.
+    app.UseAuthentication();
+    app.UseAuthorization();
+    // Rate limiting runs after UseAuthentication so authenticated policies ("auth") can partition
+    // by validated JWT "sub" + IP, while anonymous endpoints partition by IP.
     if (app.Configuration.GetValue("RateLimiting:Enabled", true))
     {
         app.UseRateLimiter();
     }
-    app.UseAuthentication();
-    app.UseAuthorization();
     app.UseMiddleware<IdempotencyMiddleware>();
 
     // ─── Endpoints ────────────────────────────────────────────────────────────

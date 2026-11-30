@@ -13,15 +13,21 @@ public class AdminService : IAdminService
     private readonly IUserRepository _userRepository;
     private readonly IAuditLogRepository _auditLogRepository;
     private readonly IUnitOfWork _unitOfWork;
+    private readonly IUserSessionRepository? _sessionRepository;
+    private readonly ITokenBlacklist? _tokenBlacklist;
 
     public AdminService(
         IUserRepository userRepository,
         IAuditLogRepository auditLogRepository,
-        IUnitOfWork unitOfWork)
+        IUnitOfWork unitOfWork,
+        IUserSessionRepository? sessionRepository = null,
+        ITokenBlacklist? tokenBlacklist = null)
     {
         _userRepository = userRepository;
         _auditLogRepository = auditLogRepository;
         _unitOfWork = unitOfWork;
+        _sessionRepository = sessionRepository;
+        _tokenBlacklist = tokenBlacklist;
     }
 
     public async Task<PagedResult<AdminUserDto>> GetUsersAsync(int page, int pageSize)
@@ -56,7 +62,23 @@ public class AdminService : IAdminService
         user.IsLocked = request.Lock;
         if (request.Lock)
         {
-            user.LockedUntil = DateTime.UtcNow.AddMinutes(request.LockDurationMinutes);
+            var durationMinutes = request.LockDurationMinutes > 0 ? request.LockDurationMinutes : 60;
+            user.LockedUntil = DateTime.UtcNow.AddMinutes(durationMinutes);
+
+            if (_sessionRepository is not null)
+            {
+                var activeSessions = await _sessionRepository.FindAsync(s => s.UserId == user.Id && s.IsActive);
+                foreach (var session in activeSessions)
+                {
+                    session.IsActive = false;
+                    _sessionRepository.Update(session);
+                }
+            }
+
+            if (_tokenBlacklist is not null)
+            {
+                await _tokenBlacklist.RevokeUserTokensAsync(user.Id, TimeSpan.FromDays(1));
+            }
         }
         else
         {
@@ -65,6 +87,18 @@ public class AdminService : IAdminService
         }
 
         _userRepository.Update(user);
+        await _auditLogRepository.AddAsync(new Domain.Entities.AuditLog
+        {
+            UserId = user.Id,
+            Action = request.Lock ? "ADMIN_USER_LOCKED" : "ADMIN_USER_UNLOCKED",
+            ResourceType = "User",
+            ResourceId = user.Id.ToString(),
+            Metadata = request.Lock
+                ? $"User locked until {user.LockedUntil:u}."
+                : "User unlocked by administrator.",
+            Severity = request.Lock ? "WARNING" : "INFO",
+            CreatedAt = DateTime.UtcNow
+        });
         await _unitOfWork.SaveChangesAsync();
         return true;
     }
@@ -81,6 +115,16 @@ public class AdminService : IAdminService
 
         user.KycStatus = normalized;
         _userRepository.Update(user);
+        await _auditLogRepository.AddAsync(new Domain.Entities.AuditLog
+        {
+            UserId = user.Id,
+            Action = $"ADMIN_KYC_{normalized}",
+            ResourceType = "User",
+            ResourceId = user.Id.ToString(),
+            Metadata = $"KYC status set to {normalized} by administrator.",
+            Severity = "INFO",
+            CreatedAt = DateTime.UtcNow
+        });
         await _unitOfWork.SaveChangesAsync();
         return true;
     }
