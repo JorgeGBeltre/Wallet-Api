@@ -18,6 +18,7 @@ internal sealed class ActivateAccountCommandHandler : IRequestHandler<ActivateAc
     private readonly ITokenService _tokenService;
     private readonly IWalletService _walletService;
     private readonly IUnitOfWork _unitOfWork;
+    private readonly ISignupSessionRepository? _signupSessionRepository;
 
     public ActivateAccountCommandHandler(
         IUserRepository userRepository,
@@ -25,7 +26,8 @@ internal sealed class ActivateAccountCommandHandler : IRequestHandler<ActivateAc
         IOtpService otpService,
         ITokenService tokenService,
         IWalletService walletService,
-        IUnitOfWork unitOfWork)
+        IUnitOfWork unitOfWork,
+        ISignupSessionRepository? signupSessionRepository = null)
     {
         _userRepository = userRepository;
         _sessionRepository = sessionRepository;
@@ -33,6 +35,7 @@ internal sealed class ActivateAccountCommandHandler : IRequestHandler<ActivateAc
         _tokenService = tokenService;
         _walletService = walletService;
         _unitOfWork = unitOfWork;
+        _signupSessionRepository = signupSessionRepository;
     }
 
     public async Task<Result<AuthResponse>> Handle(ActivateAccountCommand request, CancellationToken cancellationToken)
@@ -41,8 +44,10 @@ internal sealed class ActivateAccountCommandHandler : IRequestHandler<ActivateAc
         if (user is null || user.IsDeleted || user.AccountStatus is "DELETED" or "SUSPENDED")
             return new Error("User.NotFound", "User not found.");
 
-        if (user.IsLocked && user.LockedUntil.HasValue && user.LockedUntil.Value > DateTime.UtcNow)
-            return new Error("Auth.AccountLocked", $"Account is locked until {user.LockedUntil.Value:u}.");
+        if (user.IsLocked && (!user.LockedUntil.HasValue || user.LockedUntil.Value > DateTime.UtcNow))
+            return new Error("Auth.AccountLocked", user.LockedUntil.HasValue
+                ? $"Account is locked until {user.LockedUntil.Value:u}."
+                : "Account is locked.");
 
         if (user.IsActive && user.WalletActivated)
             return new Error("User.AlreadyActive", "Account is already active.");
@@ -71,6 +76,18 @@ internal sealed class ActivateAccountCommandHandler : IRequestHandler<ActivateAc
         user.UpdatedAt = DateTime.UtcNow;
 
         _userRepository.Update(user);
+
+        if (_signupSessionRepository is not null)
+        {
+            var pendingSession = await _signupSessionRepository.GetActiveByUserIdAsync(user.Id);
+            if (pendingSession is not null)
+            {
+                pendingSession.IsCompleted = true;
+                pendingSession.UpdatedAt = DateTime.UtcNow;
+                pendingSession.Step = "COMPLETED";
+                _signupSessionRepository.Update(pendingSession);
+            }
+        }
 
         if (!user.Wallets.Any())
         {

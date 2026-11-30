@@ -5,7 +5,10 @@ using Microsoft.Extensions.DependencyInjection;
 using System.Net;
 using System.Net.Http.Json;
 using WalletApp.Application.DTOs;
+using WalletApp.Domain.Enums;
+using WalletApp.Domain.Interfaces;
 using WalletApp.Infrastructure.Data;
+using WalletApp.IntegrationTests.Security;
 
 namespace WalletApp.IntegrationTests.Auth;
 
@@ -34,7 +37,7 @@ public sealed class AuthControllerTests
             Email = $"test_{Guid.NewGuid():N}@example.com",
             Password = "Test@Password1!",
             FullName = "Integration Test User",
-            Phone = "+18095551234"
+            Phone = TestUserFactory.GenerateUniquePhone()
         };
 
         var response = await _client.PostAsJsonAsync("/api/v1/auth/register", request);
@@ -50,7 +53,7 @@ public sealed class AuthControllerTests
             Email = "not-an-email",
             Password = "Test@Password1!",
             FullName = "Test User",
-            Phone = "+18095551234"
+            Phone = TestUserFactory.GenerateUniquePhone()
         };
 
         var response = await _client.PostAsJsonAsync("/api/v1/auth/register", request);
@@ -82,7 +85,7 @@ public sealed class AuthControllerTests
     [Fact]
     public async Task Login_WithValidCredentials_Returns200AndCanAccessAuthorizedEndpoint()
     {
-        // 1. Register a new user
+        // 1. Register a new user with an isolated phone number
         var email = $"test_{Guid.NewGuid():N}@example.com";
         var password = "Test@Password1!";
         var registerRequest = new
@@ -90,7 +93,7 @@ public sealed class AuthControllerTests
             Email = email,
             Password = password,
             FullName = "Authorized Test User",
-            Phone = "+18095551234"
+            Phone = TestUserFactory.GenerateUniquePhone()
         };
 
         var regResponse = await _client.PostAsJsonAsync("/api/v1/auth/register", registerRequest);
@@ -141,7 +144,9 @@ public sealed class AuthControllerTests
         var email = $"android_{Guid.NewGuid():N}@example.com";
         var password = "Test@Password1!";
 
-        // 1. Register without Phone (exact payload sent by Android RegisterActivity)
+        // 1. Register without Phone (exact payload sent by Android RegisterActivity).
+        // With Signup:RequireEmailVerification=true (default), registration returns PENDING_VERIFICATION
+        // and requires email OTP confirmation via POST /api/v1/auth/activate before issuing JWTs.
         var regResponse = await _client.PostAsJsonAsync("/api/v1/auth/register", new
         {
             email,
@@ -150,11 +155,34 @@ public sealed class AuthControllerTests
         });
         regResponse.StatusCode.Should().Be(HttpStatusCode.OK);
 
-        var authData = await regResponse.Content.ReadEnvelopeDataAsync<AuthResponse>();
+        var pendingData = await regResponse.Content.ReadEnvelopeDataAsync<AuthResponse>();
+        pendingData.Should().NotBeNull();
+        pendingData!.OnboardingRequired.Should().BeTrue();
+        pendingData.AccessToken.Should().BeNullOrEmpty();
+        pendingData.SignupSessionToken.Should().NotBeNullOrEmpty();
+        pendingData.UserId.Should().NotBeNull();
+
+        // 2. Confirm email activation via POST /api/v1/auth/activate (same flow as ConfirmEmailActivity)
+        string activationCode;
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var otpService = scope.ServiceProvider.GetRequiredService<IOtpService>();
+            activationCode = await otpService.GenerateOtpAsync(pendingData.UserId!.Value, OtpPurpose.AccountActivation);
+        }
+
+        var activateRes = await _client.PostAsJsonAsync("/api/v1/auth/activate", new
+        {
+            email,
+            code = activationCode
+        });
+        activateRes.StatusCode.Should().Be(HttpStatusCode.OK);
+
+        var authData = await activateRes.Content.ReadEnvelopeDataAsync<AuthResponse>();
         authData.Should().NotBeNull();
         authData!.AccessToken.Should().NotBeNullOrEmpty();
+        authData.OnboardingRequired.Should().BeFalse();
 
-        // 2. Query 2FA status -> false
+        // 3. Query 2FA status -> false
         using var statusReq = new HttpRequestMessage(HttpMethod.Get, "/api/v1/auth/2fa/status");
         statusReq.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", authData.AccessToken);
         var statusRes = await _client.SendAsync(statusReq);
@@ -163,7 +191,7 @@ public sealed class AuthControllerTests
         statusData.Should().NotBeNull();
         statusData!.TotpEnabled.Should().BeFalse();
 
-        // 3. Delete account permanently -> 200 OK
+        // 4. Delete account permanently -> 200 OK
         using var deleteReq = new HttpRequestMessage(HttpMethod.Post, "/api/v1/auth/account/delete")
         {
             Content = JsonContent.Create(new { password })
@@ -172,13 +200,13 @@ public sealed class AuthControllerTests
         var deleteRes = await _client.SendAsync(deleteReq);
         deleteRes.StatusCode.Should().Be(HttpStatusCode.OK);
 
-        // 4. Subsequent request with blacklisted JWT must be rejected (401)
+        // 5. Subsequent request with blacklisted JWT must be rejected (401)
         using var afterDeleteReq = new HttpRequestMessage(HttpMethod.Get, "/api/v1/wallet");
         afterDeleteReq.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", authData.AccessToken);
         var afterDeleteRes = await _client.SendAsync(afterDeleteReq);
         afterDeleteRes.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
 
-        // 5. Re-registering with the same email succeeds because PII was anonymized
+        // 6. Re-registering with the same email succeeds because PII was anonymized
         var reregResponse = await _client.PostAsJsonAsync("/api/v1/auth/register", new
         {
             email,

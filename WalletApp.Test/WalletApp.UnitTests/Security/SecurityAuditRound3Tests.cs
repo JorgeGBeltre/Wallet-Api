@@ -454,4 +454,126 @@ public sealed class SecurityAuditRound3Tests
         savedOtp.Should().NotBeNull();
         savedOtp!.ExpiresAt.Should().BeAfter(DateTime.UtcNow.AddMinutes(4));
     }
+
+    [Fact]
+    public async Task SECR3_04B_RegisterThenActivate_ClosesSignupSession_AndSignupPhoneDetachesUnverifiedSquattedPhone()
+    {
+        User? registeredUser = null;
+        SignupSession? createdSession = null;
+
+        var userRepo = new Mock<IUserRepository>();
+        userRepo.Setup(r => r.GetByEmailAsync("newuser@example.com")).ReturnsAsync(() => registeredUser);
+        userRepo.Setup(r => r.AddAsync(It.IsAny<User>()))
+            .Callback<User>(u => registeredUser = u)
+            .Returns(Task.CompletedTask);
+
+        var signupSessionRepo = new Mock<ISignupSessionRepository>();
+        signupSessionRepo.Setup(r => r.AddAsync(It.IsAny<SignupSession>()))
+            .Callback<SignupSession>(s => createdSession = s)
+            .Returns(Task.CompletedTask);
+        signupSessionRepo.Setup(r => r.GetActiveByUserIdAsync(It.IsAny<Guid>()))
+            .ReturnsAsync(() => createdSession is { IsCompleted: false } ? createdSession : null);
+
+        var otpSvc = new Mock<IOtpService>();
+        otpSvc.Setup(o => o.GenerateOtpAsync(It.IsAny<Guid>(), OtpPurpose.AccountActivation, It.IsAny<string?>()))
+            .ReturnsAsync("654321");
+        otpSvc.Setup(o => o.VerifyOtpAsync(It.IsAny<Guid>(), OtpPurpose.AccountActivation, "654321"))
+            .ReturnsAsync(true);
+
+        var tokenSvc = new Mock<ITokenService>();
+        tokenSvc.Setup(t => t.GenerateAccessToken(It.IsAny<User>())).Returns("activated_jwt");
+        tokenSvc.Setup(t => t.GenerateRefreshToken()).Returns("activated_rt");
+
+        var walletSvc = new Mock<IWalletService>();
+        walletSvc.Setup(w => w.CreateHdWalletsForUserAsync(It.IsAny<User>()))
+            .ReturnsAsync(new List<Wallet>());
+
+        var argon2 = new Mock<IArgon2Service>();
+        argon2.Setup(a => a.HashPassword(It.IsAny<string>(), It.IsAny<byte[]>())).Returns("hash");
+
+        var regHandler = new RegisterUserCommandHandler(
+            userRepo.Object,
+            Mock.Of<IUserSessionRepository>(),
+            argon2.Object,
+            tokenSvc.Object,
+            walletSvc.Object,
+            Mock.Of<IUnitOfWork>(),
+            Options.Create(new SignupOptions { RequireEmailVerification = true }),
+            otpSvc.Object,
+            Mock.Of<IOtpNotificationService>(),
+            signupSessionRepo.Object);
+
+        var regResult = await regHandler.Handle(
+            new RegisterUserCommand("newuser@example.com", "Test@Password1!", "New User", null),
+            CancellationToken.None);
+
+        regResult.IsSuccess.Should().BeTrue();
+        regResult.Value.OnboardingRequired.Should().BeTrue();
+        regResult.Value.AccessToken.Should().BeNull();
+        createdSession.Should().NotBeNull();
+        createdSession!.IsCompleted.Should().BeFalse();
+
+        var activateCtor = typeof(WalletApp.Application.Auth.Commands.Activate.ActivateAccountCommandHandler)
+            .GetConstructors()[0];
+        var activateParams = activateCtor.GetParameters();
+        var activateArgs = new object?[activateParams.Length];
+        activateArgs[0] = userRepo.Object;
+        activateArgs[1] = Mock.Of<IUserSessionRepository>();
+        activateArgs[2] = otpSvc.Object;
+        activateArgs[3] = tokenSvc.Object;
+        activateArgs[4] = walletSvc.Object;
+        activateArgs[5] = Mock.Of<IUnitOfWork>();
+        if (activateParams.Length > 6)
+            activateArgs[6] = signupSessionRepo.Object;
+
+        var activateHandler = (WalletApp.Application.Auth.Commands.Activate.ActivateAccountCommandHandler)activateCtor.Invoke(activateArgs);
+        var actResult = await activateHandler.Handle(
+            new WalletApp.Application.Auth.Commands.Activate.ActivateAccountCommand("newuser@example.com", "654321"),
+            CancellationToken.None);
+
+        actResult.IsSuccess.Should().BeTrue();
+        actResult.Value.AccessToken.Should().Be("activated_jwt");
+        createdSession.IsCompleted.Should().BeTrue("activating via OTP must close the pending SignupSession");
+
+        // Also ensure an unactivated email squatter cannot hijack a real phone owner's SignupPhone flow
+        var squatter = new User
+        {
+            Email = "squatter@example.com",
+            Phone = "+18095559876",
+            PhoneVerified = false,
+            PasswordHash = "argon2$hash",
+            IsActive = false,
+            AccountStatus = "PENDING_VERIFICATION"
+        };
+        User? newlyCreatedPhoneUser = null;
+        var phoneUserRepo = new Mock<IUserRepository>();
+        phoneUserRepo.Setup(r => r.GetByPhoneAsync("+18095559876")).ReturnsAsync(squatter);
+        phoneUserRepo.Setup(r => r.AddAsync(It.IsAny<User>()))
+            .Callback<User>(u => newlyCreatedPhoneUser = u)
+            .Returns(Task.CompletedTask);
+
+        var phoneOtpSvc = new Mock<IOtpService>();
+        phoneOtpSvc.Setup(o => o.GenerateOtpAsync(It.IsAny<Guid>(), OtpPurpose.PhoneVerification, It.IsAny<string?>()))
+            .ReturnsAsync("112233");
+
+        var phoneHandler = new SignupPhoneCommandHandler(
+            phoneUserRepo.Object,
+            Mock.Of<ISignupSessionRepository>(),
+            Mock.Of<IArgon2Service>(),
+            phoneOtpSvc.Object,
+            Mock.Of<IOtpNotificationService>(),
+            new AccountActivationService(Options.Create(new SignupOptions())),
+            Mock.Of<IAuditLogRepository>(),
+            Mock.Of<IUnitOfWork>(),
+            Mock.Of<ILogger<SignupPhoneCommandHandler>>());
+
+        var phoneResult = await phoneHandler.Handle(
+            new SignupPhoneCommand("+18095559876", "Real Owner", null, "127.0.0.1"),
+            CancellationToken.None);
+
+        phoneResult.IsSuccess.Should().BeTrue();
+        squatter.Phone.Should().BeEmpty("unverified squatted phone on unactivated password account must be detached");
+        newlyCreatedPhoneUser.Should().NotBeNull("legitimate phone owner must get a fresh phone account, not the squatter's account");
+        phoneResult.Value.UserId.Should().Be(newlyCreatedPhoneUser!.Id);
+    }
 }

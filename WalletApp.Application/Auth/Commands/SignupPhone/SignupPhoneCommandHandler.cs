@@ -58,6 +58,22 @@ public sealed class SignupPhoneCommandHandler
 
         if (existing is not null)
         {
+            bool isPhoneAccount = (string.IsNullOrWhiteSpace(existing.PasswordHash)
+                                   || existing.Email.EndsWith("@walletapp.internal", StringComparison.OrdinalIgnoreCase))
+                                  && string.IsNullOrWhiteSpace(existing.GoogleId);
+
+            if (!existing.IsActive && !existing.PhoneVerified && !isPhoneAccount)
+            {
+                // Detach unverified phone squatted by an unactivated email/OAuth account so the real phone owner can register cleanly.
+                existing.Phone = string.Empty;
+                existing.UpdatedAt = DateTime.UtcNow;
+                _userRepository.Update(existing);
+                existing = null;
+            }
+        }
+
+        if (existing is not null)
+        {
             if (existing.IsDeleted ||
                 string.Equals(existing.AccountStatus, "DELETED", StringComparison.OrdinalIgnoreCase) ||
                 string.Equals(existing.AccountStatus, "SUSPENDED", StringComparison.OrdinalIgnoreCase))

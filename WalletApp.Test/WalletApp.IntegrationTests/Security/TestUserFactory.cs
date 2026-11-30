@@ -16,6 +16,11 @@ namespace WalletApp.IntegrationTests.Security;
 /// </summary>
 internal static class TestUserFactory
 {
+    private static int s_phoneSequence = 1000000;
+
+    public static string GenerateUniquePhone()
+        => $"+1829{System.Threading.Interlocked.Increment(ref s_phoneSequence):D7}";
+
     public static async Task<AuthResponse> RegisterActivateAndLoginAsync(
         HttpClient client, CustomWebApplicationFactory factory, string? phone = null)
     {
@@ -27,7 +32,7 @@ internal static class TestUserFactory
             Email = email,
             Password = password,
             FullName = "Security Test User",
-            Phone = phone ?? "+18095551234"
+            Phone = phone ?? GenerateUniquePhone()
         };
 
         var regResponse = await client.PostAsJsonAsync("/api/v1/auth/register", registerRequest);

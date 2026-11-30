@@ -35,6 +35,9 @@ namespace WalletApp.Infrastructure.Data.Repositories
 
         public async Task<User?> GetByPhoneAsync(string phone)
         {
+            if (string.IsNullOrWhiteSpace(phone))
+                return null;
+
             var trimmedPhone = phone.Trim();
             return await _context.Users
                 .Include(u => u.Wallets)
