@@ -74,7 +74,8 @@ namespace WalletApp.Infrastructure.Blockchain
             }
 
             var hexKey = Nethereum.Hex.HexConvertors.Extensions.HexByteConvertorExtensions.ToHex(senderPrivateKey);
-            var account = new Account(hexKey);
+            int chainId = _options.Ethereum.IsMainnet ? 1 : 11155111;
+            var account = new Account(hexKey, chainId);
             var web3 = new Web3(account, rpcUrl);
 
             var transactionService = web3.Eth.GetEtherTransferService();
@@ -109,7 +110,8 @@ namespace WalletApp.Infrastructure.Blockchain
             BigInteger rawAmount = ScaleToBaseUnits(amount, decimals);
 
             var hexKey = Nethereum.Hex.HexConvertors.Extensions.HexByteConvertorExtensions.ToHex(senderPrivateKey);
-            var account = new Account(hexKey);
+            int chainId = _options.Ethereum.IsMainnet ? 1 : 11155111;
+            var account = new Account(hexKey, chainId);
             var web3 = new Web3(account, rpcUrl);
 
             var erc20Service = web3.Eth.ERC20.GetContractService(contract);

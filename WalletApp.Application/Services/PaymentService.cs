@@ -53,7 +53,7 @@ namespace WalletApp.Application.Services
         public async Task RecordCaptureFailedAsync(string orderId, string? reason)
         {
             var payment = await _paymentRepository.GetByOrderIdAsync(orderId);
-            if (payment is null)
+            if (payment is null || payment.Status == PaymentStatus.Completed)
                 return;
 
             payment.Status = PaymentStatus.Failed;
@@ -68,6 +68,16 @@ namespace WalletApp.Application.Services
                 return null;
 
             return await _paymentRepository.GetByOrderIdAsync(orderId);
+        }
+
+        public async Task<Payment?> GetByCaptureIdAsync(string captureId)
+        {
+            if (string.IsNullOrWhiteSpace(captureId))
+                return null;
+
+            var trimmed = captureId.Trim();
+            var matches = await _paymentRepository.FindAsync(p => p.CaptureId == trimmed);
+            return System.Linq.Enumerable.FirstOrDefault(matches);
         }
     }
 }

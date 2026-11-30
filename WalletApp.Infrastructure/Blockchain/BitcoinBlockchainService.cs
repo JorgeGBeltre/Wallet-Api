@@ -135,7 +135,10 @@ namespace WalletApp.Infrastructure.Blockchain
                 coins.Add(coin);
             }
 
-            // 3. Build and Sign Transaction
+            // 3. Build and Sign Transaction (using live /fee-estimates clamped to [2, 500] sat/vB, fallback 15 sat/vB)
+            decimal satPerVByte = await ResolveSatPerVByteAsync();
+            long satsPerKvB = (long)Math.Round(satPerVByte * 1000m, 0, MidpointRounding.AwayFromZero);
+
             var builder = network.CreateTransactionBuilder();
             Transaction tx;
             try
@@ -145,7 +148,7 @@ namespace WalletApp.Infrastructure.Blockchain
                     .AddKeys(privateKey)
                     .Send(destination, Money.Coins(amount))
                     .SetChange(senderAddress)
-                    .SendEstimatedFees(new FeeRate(Money.Satoshis(15000))) // 15 satoshis per vbyte fee estimate
+                    .SendEstimatedFees(new FeeRate(Money.Satoshis(satsPerKvB)))
                     .BuildTransaction(sign: true);
             }
             catch (NotEnoughFundsException ex)
@@ -235,6 +238,38 @@ namespace WalletApp.Infrastructure.Blockchain
         /// endpoint (Blockstream-compatible). Degrades to the same constant previously hardcoded
         /// in WalletService if the RPC is unconfigured or the response can't be parsed.
         /// </summary>
+        private async Task<decimal> ResolveSatPerVByteAsync()
+        {
+            const decimal defaultSatPerVb = 15m;
+            var rpcUrl = _options.Bitcoin.RpcUrl;
+            if (string.IsNullOrWhiteSpace(rpcUrl))
+            {
+                return defaultSatPerVb;
+            }
+
+            try
+            {
+                var url = $"{rpcUrl.TrimEnd('/')}/fee-estimates";
+                var response = await _httpClient.GetAsync(url);
+                if (response.IsSuccessStatusCode)
+                {
+                    var json = await response.Content.ReadAsStringAsync();
+                    using var doc = JsonDocument.Parse(json);
+                    if (doc.RootElement.TryGetProperty("6", out var sixBlockProp))
+                    {
+                        decimal satPerVb = sixBlockProp.GetDecimal();
+                        return Math.Clamp(satPerVb, 2m, 500m);
+                    }
+                }
+            }
+            catch
+            {
+                // Degrade gracefully to default fee rate
+            }
+
+            return defaultSatPerVb;
+        }
+
         public async Task<decimal> EstimateFeeAsync()
         {
             const decimal fallbackFee = 0.00005m;

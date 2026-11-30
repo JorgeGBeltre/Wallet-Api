@@ -95,6 +95,7 @@ namespace WalletApp.Application.DTOs
     {
         public PayPalLedgerAction Action { get; set; }
         public string Reference { get; set; } = string.Empty;
+        public string? CaptureId { get; set; }
         public Guid UserId { get; set; }
         public decimal Amount { get; set; }
         public string Currency { get; set; } = "USD";

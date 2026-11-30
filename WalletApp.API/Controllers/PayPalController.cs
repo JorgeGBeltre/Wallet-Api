@@ -171,29 +171,40 @@ namespace WalletApp.API.Controllers
                 }
                 else
                 {
-                    var debited = await _ledgerService.DebitAsync(
-                        paymentEvent.UserId, paymentEvent.Currency, paymentEvent.Amount,
-                        paymentEvent.EntryType, paymentEvent.Reference, paymentEvent.Description);
-                    if (!debited)
+                    var debitUserId = paymentEvent.UserId;
+                    if (debitUserId == Guid.Empty && !string.IsNullOrWhiteSpace(paymentEvent.CaptureId))
                     {
-                        _logger?.LogCritical(
-                            "PayPal refund/reversal debit could not be applied (insufficient balance or duplicate) for User {UserId}, Ref {Ref}, Amount {Amount} {Currency}",
-                            paymentEvent.UserId, paymentEvent.Reference, paymentEvent.Amount, paymentEvent.Currency);
-                        var auditRepo = _auditLogRepository ?? HttpContext?.RequestServices?.GetService<WalletApp.Domain.Interfaces.IAuditLogRepository>();
-                        var uow = _unitOfWork ?? HttpContext?.RequestServices?.GetService<WalletApp.Domain.Interfaces.IUnitOfWork>();
-                        if (auditRepo is not null && uow is not null)
+                        var trackedPayment = await _paymentService.GetByCaptureIdAsync(paymentEvent.CaptureId);
+                        if (trackedPayment is not null)
+                            debitUserId = trackedPayment.UserId;
+                    }
+
+                    if (debitUserId != Guid.Empty)
+                    {
+                        var debited = await _ledgerService.DebitAsync(
+                            debitUserId, paymentEvent.Currency, paymentEvent.Amount,
+                            paymentEvent.EntryType, paymentEvent.Reference, paymentEvent.Description);
+                        if (!debited)
                         {
-                            await auditRepo.AddAsync(new WalletApp.Domain.Entities.AuditLog
+                            _logger?.LogCritical(
+                                "PayPal refund/reversal debit could not be applied (insufficient balance or duplicate) for User {UserId}, Ref {Ref}, Amount {Amount} {Currency}",
+                                debitUserId, paymentEvent.Reference, paymentEvent.Amount, paymentEvent.Currency);
+                            var auditRepo = _auditLogRepository ?? HttpContext?.RequestServices?.GetService<WalletApp.Domain.Interfaces.IAuditLogRepository>();
+                            var uow = _unitOfWork ?? HttpContext?.RequestServices?.GetService<WalletApp.Domain.Interfaces.IUnitOfWork>();
+                            if (auditRepo is not null && uow is not null)
                             {
-                                UserId = paymentEvent.UserId,
-                                Action = "PAYPAL_REFUND_DEBIT_UNAPPLIED",
-                                ResourceType = "Ledger",
-                                ResourceId = paymentEvent.Reference,
-                                Metadata = $"PayPal refund/reversal debit of {paymentEvent.Amount} {paymentEvent.Currency} could not be applied.",
-                                Severity = "CRITICAL",
-                                CreatedAt = DateTime.UtcNow
-                            });
-                            await uow.SaveChangesAsync();
+                                await auditRepo.AddAsync(new WalletApp.Domain.Entities.AuditLog
+                                {
+                                    UserId = debitUserId,
+                                    Action = "PAYPAL_REFUND_DEBIT_UNAPPLIED",
+                                    ResourceType = "Ledger",
+                                    ResourceId = paymentEvent.Reference,
+                                    Metadata = $"PayPal refund/reversal debit of {paymentEvent.Amount} {paymentEvent.Currency} could not be applied.",
+                                    Severity = "CRITICAL",
+                                    CreatedAt = DateTime.UtcNow
+                                });
+                                await uow.SaveChangesAsync();
+                            }
                         }
                     }
                 }

@@ -76,8 +76,12 @@ public sealed class OutboxProcessor : BackgroundService
             try
             {
                 var type = Type.GetType(message.Type);
-                if (type is null)
-                    throw new InvalidOperationException($"Cannot resolve event type '{message.Type}'.");
+                if (type is null ||
+                    type.Assembly != typeof(IDomainEvent).Assembly ||
+                    !typeof(IDomainEvent).IsAssignableFrom(type))
+                {
+                    throw new InvalidOperationException($"Invalid or untrusted outbox event type '{message.Type}'.");
+                }
 
                 if (JsonSerializer.Deserialize(message.Content, type) is not IDomainEvent domainEvent)
                     throw new InvalidOperationException($"Outbox payload for '{message.Type}' is not an IDomainEvent.");

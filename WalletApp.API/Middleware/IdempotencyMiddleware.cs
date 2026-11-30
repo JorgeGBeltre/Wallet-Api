@@ -12,7 +12,15 @@ namespace WalletApp.API.Middleware;
 public sealed class IdempotencyMiddleware
 {
     private const string HeaderName = "Idempotency-Key";
-    private static readonly ConcurrentDictionary<string, SemaphoreSlim> _locks = new();
+
+    private sealed class RefCountedLock
+    {
+        public SemaphoreSlim Semaphore { get; } = new(1, 1);
+        public int RefCount;
+    }
+
+    private static readonly object _locksSync = new();
+    private static readonly Dictionary<string, RefCountedLock> _locks = new(StringComparer.Ordinal);
     private readonly RequestDelegate _next;
     private readonly ILogger<IdempotencyMiddleware> _logger;
 
@@ -20,6 +28,32 @@ public sealed class IdempotencyMiddleware
     {
         _next = next;
         _logger = logger;
+    }
+
+    private static RefCountedLock RentLock(string key)
+    {
+        lock (_locksSync)
+        {
+            if (!_locks.TryGetValue(key, out var entry))
+            {
+                entry = new RefCountedLock();
+                _locks[key] = entry;
+            }
+            entry.RefCount++;
+            return entry;
+        }
+    }
+
+    private static void ReturnLock(string key, RefCountedLock entry)
+    {
+        lock (_locksSync)
+        {
+            entry.RefCount--;
+            if (entry.RefCount <= 0)
+            {
+                _locks.Remove(key);
+            }
+        }
     }
 
     public async Task InvokeAsync(HttpContext context)
@@ -35,10 +69,12 @@ public sealed class IdempotencyMiddleware
         var path = context.Request.Path.Value ?? string.Empty;
         var userId = context.User?.FindFirst("sub")?.Value;
 
-        // Security: only apply idempotency to authenticated user mutations (never anonymous auth or webhook endpoints).
+        // Security: never apply idempotency caching to anonymous auth, webhooks, or secret-reveal endpoints (mnemonic/2FA).
         if (string.IsNullOrEmpty(userId) ||
             path.StartsWith("/api/v1/auth", StringComparison.OrdinalIgnoreCase) ||
-            path.Contains("/webhook", StringComparison.OrdinalIgnoreCase))
+            path.Contains("/webhook", StringComparison.OrdinalIgnoreCase) ||
+            path.Contains("/mnemonic/export", StringComparison.OrdinalIgnoreCase) ||
+            path.Contains("/2fa/", StringComparison.OrdinalIgnoreCase))
         {
             await _next(context);
             return;
@@ -60,10 +96,21 @@ public sealed class IdempotencyMiddleware
         var store = context.RequestServices.GetRequiredService<IIdempotencyStore>();
         var redis = context.RequestServices.GetService<IConnectionMultiplexer>();
 
-        var sem = _locks.GetOrAdd(key, _ => new SemaphoreSlim(1, 1));
-        var acquiredLocal = await sem.WaitAsync(TimeSpan.FromSeconds(15), context.RequestAborted);
+        var lockEntry = RentLock(key);
+        bool acquiredLocal = false;
+        try
+        {
+            acquiredLocal = await lockEntry.Semaphore.WaitAsync(TimeSpan.FromSeconds(15), context.RequestAborted);
+        }
+        catch
+        {
+            ReturnLock(key, lockEntry);
+            throw;
+        }
+
         if (!acquiredLocal)
         {
+            ReturnLock(key, lockEntry);
             await WriteConflictAsync(context, key);
             return;
         }
@@ -142,8 +189,8 @@ public sealed class IdempotencyMiddleware
             buffer.Position = 0;
             var bodyText = await new StreamReader(buffer).ReadToEndAsync();
 
-            // Only cache deterministic outcomes; never cache server errors (allow retry).
-            if (context.Response.StatusCode < 500)
+            // Only cache deterministic 2xx successes; never cache 4xx/5xx errors so corrected retries are not poisoned.
+            if (context.Response.StatusCode >= 200 && context.Response.StatusCode < 300)
             {
                 var saved = await store.TrySaveAsync(
                     key,
@@ -176,11 +223,8 @@ public sealed class IdempotencyMiddleware
                 }
             }
 
-            sem.Release();
-            if (sem.CurrentCount > 0)
-            {
-                _locks.TryRemove(key, out _);
-            }
+            lockEntry.Semaphore.Release();
+            ReturnLock(key, lockEntry);
         }
     }
 

@@ -12,4 +12,6 @@
 *.user
 
 # Logs
-src/WalletApp.API/logs/
+**/logs/
+WalletApp.API/logs/
+*.log

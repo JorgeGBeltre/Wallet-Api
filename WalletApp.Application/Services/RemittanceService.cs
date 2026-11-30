@@ -91,6 +91,12 @@ public class RemittanceService : IRemittanceService
 
     public async Task<SendRemittanceResponse> SendRemittanceToHaitiAsync(Guid userId, SendRemittanceRequest request)
     {
+        if (request.UsdcAmount <= 0m || request.UsdcAmount > 50_000m)
+            return new SendRemittanceResponse(false, null, 0, 0, null, "Remittance amount must be between 0.01 and 50,000 USDC.");
+
+        if (string.IsNullOrWhiteSpace(request.DestinationPhone))
+            return new SendRemittanceResponse(false, null, 0, 0, null, "Destination phone is required.");
+
         // 1. Validate AML limits and 24h velocity checks
         var amlResult = await _amlService.ValidateTransactionAsync(userId, request.UsdcAmount);
         if (amlResult.IsFailure)
@@ -141,8 +147,6 @@ public class RemittanceService : IRemittanceService
             ExchangeRate = rateResponse.UsdToHtgRate,
             Metadata = metadataJson
         };
-
-        dbTx.RaiseDomainEvent(TransactionCompletedDomainEvent.Create(dbTx.Id, userId, dbTx.Amount, dbTx.BlockchainNetwork, dbTx.BlockchainTxHash));
 
         await _transactionRepository.AddAsync(dbTx);
 
@@ -209,6 +213,12 @@ public class RemittanceService : IRemittanceService
             tx.Status = Domain.Enums.TransactionStatus.Confirmed;
             tx.ConfirmedAt = DateTime.UtcNow;
             tx.Confirmations = 1;
+            tx.RaiseDomainEvent(TransactionCompletedDomainEvent.Create(
+                tx.Id,
+                tx.FromWallet?.UserId ?? Guid.Empty,
+                tx.Amount,
+                tx.BlockchainNetwork ?? "MONCASH",
+                transactionId));
         }
         else
         {

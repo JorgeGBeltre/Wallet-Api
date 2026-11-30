@@ -16,7 +16,8 @@ public sealed class SignupPhoneCommandValidator : AbstractValidator<SignupPhoneC
 
         RuleFor(x => x.Email)
             .EmailAddress()
+            .Must(email => !email!.Trim().EndsWith("@walletapp.internal", System.StringComparison.OrdinalIgnoreCase))
             .When(x => !string.IsNullOrWhiteSpace(x.Email))
-            .WithMessage("A valid email address is required when provided.");
+            .WithMessage("A valid non-reserved email address is required when provided.");
     }
 }

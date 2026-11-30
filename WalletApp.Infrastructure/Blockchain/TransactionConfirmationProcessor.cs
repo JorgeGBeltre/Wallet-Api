@@ -99,14 +99,6 @@ namespace WalletApp.Infrastructure.Blockchain
 
                 // Bitcoin blocks average 10 min (~30-60+ min for 3 confirmations); allow 3 hours for BTC, 30 min for EVM/Solana.
                 var timeout = isBtc ? TimeSpan.FromHours(3) : TimeSpan.FromMinutes(30);
-                if (DateTime.UtcNow - tx.CreatedAt > timeout)
-                {
-                    _logger.LogWarning("Transaction {TxId} with hash {Hash} timed out after {Minutes} minutes; marking as Failed.",
-                        tx.Id, tx.BlockchainTxHash, timeout.TotalMinutes);
-                    tx.Status = TransactionStatus.Failed;
-                    anyChanges = true;
-                    continue;
-                }
 
                 try
                 {
@@ -114,6 +106,8 @@ namespace WalletApp.Infrastructure.Blockchain
                     bool isConfirmed = false;
                     bool isFailed = false;
 
+                    // Always check live on-chain confirmation status FIRST so transactions mined during worker
+                    // downtime or network congestion are never falsely marked Failed before probing the node.
                     if (isSol)
                     {
                         (confirmations, isConfirmed, isFailed) = await solanaService.GetTransactionConfirmationsAsync(tx.BlockchainTxHash);
@@ -149,6 +143,13 @@ namespace WalletApp.Infrastructure.Blockchain
                     {
                         _logger.LogInformation("Transaction {TxId} confirmations updated on-chain from {Old} to {New}.", tx.Id, tx.Confirmations, confirmations);
                         tx.Confirmations = confirmations;
+                        anyChanges = true;
+                    }
+                    else if (confirmations == 0 && DateTime.UtcNow - tx.CreatedAt > timeout)
+                    {
+                        _logger.LogWarning("Transaction {TxId} with hash {Hash} remained unconfirmed past {Minutes} minutes; marking as Failed.",
+                            tx.Id, tx.BlockchainTxHash, timeout.TotalMinutes);
+                        tx.Status = TransactionStatus.Failed;
                         anyChanges = true;
                     }
                 }

@@ -56,37 +56,43 @@ public sealed class CompleteSignupCommandHandler
         User? user = null;
         SignupSession? session = null;
 
-        if (!string.IsNullOrWhiteSpace(request.SessionToken))
+        if (string.IsNullOrWhiteSpace(request.SessionToken))
         {
-            session = await _signupSessionRepository.GetByTokenAsync(request.SessionToken);
-            if (session is null || session.IsCompleted || session.ExpiresAt <= DateTime.UtcNow)
+            if (!string.IsNullOrWhiteSpace(request.Email))
             {
-                return new Error("Session.Expired", "Onboarding session is invalid, expired, or already completed.");
+                var existingByEmail = await _userRepository.GetByEmailAsync(request.Email.Trim().ToLowerInvariant());
+                if (existingByEmail is not null && existingByEmail.IsActive)
+                {
+                    return new Error("Auth.AlreadyActive", "Account is already active. Please sign in with your credentials.");
+                }
             }
 
-            if (string.Equals(session.Step, "PHONE_REAUTH_REQUIRED", StringComparison.Ordinal))
-            {
-                return new Error("Auth.OtpRequired", "Phone verification code must be confirmed before completing sign-in.");
-            }
-
-            user = await _userRepository.GetByIdAsync(session.UserId);
+            return new Error("Auth.SessionRequired", "A valid onboarding session token is required.");
         }
 
-        if (user == null && !string.IsNullOrWhiteSpace(request.Email))
+        session = await _signupSessionRepository.GetByTokenAsync(request.SessionToken);
+        if (session is null || session.IsCompleted || session.ExpiresAt <= DateTime.UtcNow)
         {
-            user = await _userRepository.GetByEmailAsync(request.Email.Trim().ToLowerInvariant());
-            // Security: never allow unauthenticated token issuance for an already-active user without a valid OTP-verified session.
-            if (user is not null && user.IsActive)
-            {
-                return new Error("Auth.AlreadyActive", "Account is already active. Please sign in with your credentials.");
-            }
+            return new Error("Session.Expired", "Onboarding session is invalid, expired, or already completed.");
         }
 
-        if (user == null || user.IsDeleted || user.AccountStatus == "DELETED")
+        if (string.Equals(session.Step, "PHONE_REAUTH_REQUIRED", StringComparison.Ordinal))
+        {
+            return new Error("Auth.OtpRequired", "Phone verification code must be confirmed before completing sign-in.");
+        }
+
+        user = await _userRepository.GetByIdAsync(session.UserId);
+
+        if (user == null || user.IsDeleted || string.Equals(user.AccountStatus, "DELETED", StringComparison.OrdinalIgnoreCase))
             return new Error("User.NotFound", "User or onboarding session not found.");
 
-        if (user.IsLocked && user.LockedUntil.HasValue && user.LockedUntil.Value > DateTime.UtcNow)
-            return new Error("Auth.AccountLocked", $"Account is locked until {user.LockedUntil.Value:u}.");
+        if (string.Equals(user.AccountStatus, "SUSPENDED", StringComparison.OrdinalIgnoreCase))
+            return new Error("Auth.AccountInactive", "Account is suspended.");
+
+        if (user.IsLocked && (!user.LockedUntil.HasValue || user.LockedUntil.Value > DateTime.UtcNow))
+            return new Error("Auth.AccountLocked", user.LockedUntil.HasValue
+                ? $"Account is locked until {user.LockedUntil.Value:u}."
+                : "Account is locked by an administrator.");
 
         if (user.IsActive)
         {

@@ -35,6 +35,12 @@ public sealed class AdminController : ControllerBase
     [HttpPost("users/{userId:guid}/lock")]
     public async Task<IActionResult> LockUser(Guid userId, [FromBody] LockUserRequest request)
     {
+        var currentAdminSub = User.FindFirst("sub")?.Value;
+        if (request.Lock && Guid.TryParse(currentAdminSub, out var currentAdminId) && currentAdminId == userId)
+        {
+            return BadRequest(new { Message = "Administrators cannot lock their own account." });
+        }
+
         var success = await _adminService.LockUserAsync(userId, request);
         return success ? Ok() : NotFound();
     }
@@ -45,8 +51,15 @@ public sealed class AdminController : ControllerBase
     [HttpPost("users/{userId:guid}/kyc-status")]
     public async Task<IActionResult> UpdateKycStatus(Guid userId, [FromBody] UpdateKycStatusRequest request)
     {
-        var success = await _adminService.UpdateKycStatusAsync(userId, request);
-        return success ? Ok() : NotFound();
+        try
+        {
+            var success = await _adminService.UpdateKycStatusAsync(userId, request);
+            return success ? Ok() : NotFound();
+        }
+        catch (ArgumentException ex)
+        {
+            return BadRequest(new { Message = ex.Message });
+        }
     }
 
     /// <summary>

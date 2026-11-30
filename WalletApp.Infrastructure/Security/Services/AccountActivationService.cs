@@ -19,8 +19,13 @@ namespace WalletApp.Infrastructure.Security.Services
 
         public bool CanActivateWallet(User user)
         {
-            if (user == null)
+            if (user == null ||
+                user.IsDeleted ||
+                string.Equals(user.AccountStatus, "DELETED", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(user.AccountStatus, "SUSPENDED", StringComparison.OrdinalIgnoreCase))
+            {
                 return false;
+            }
 
             bool isInternalPhoneOnlyEmail = !string.IsNullOrWhiteSpace(user.Email) &&
                                             user.Email.EndsWith("@walletapp.internal", StringComparison.OrdinalIgnoreCase);

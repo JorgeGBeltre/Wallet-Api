@@ -18,6 +18,10 @@ internal sealed class RegisterUserCommandHandler
     private readonly ITokenService _tokenService;
     private readonly IWalletService _walletService;
     private readonly IUnitOfWork _unitOfWork;
+    private readonly Microsoft.Extensions.Options.IOptions<WalletApp.Application.Common.Options.SignupOptions>? _signupOptions;
+    private readonly IOtpService? _otpService;
+    private readonly IOtpNotificationService? _otpNotificationService;
+    private readonly ISignupSessionRepository? _signupSessionRepository;
 
     public RegisterUserCommandHandler(
         IUserRepository userRepository,
@@ -25,7 +29,11 @@ internal sealed class RegisterUserCommandHandler
         IArgon2Service argon2Service,
         ITokenService tokenService,
         IWalletService walletService,
-        IUnitOfWork unitOfWork)
+        IUnitOfWork unitOfWork,
+        Microsoft.Extensions.Options.IOptions<WalletApp.Application.Common.Options.SignupOptions>? signupOptions = null,
+        IOtpService? otpService = null,
+        IOtpNotificationService? otpNotificationService = null,
+        ISignupSessionRepository? signupSessionRepository = null)
     {
         _userRepository = userRepository;
         _sessionRepository = sessionRepository;
@@ -33,32 +41,58 @@ internal sealed class RegisterUserCommandHandler
         _tokenService = tokenService;
         _walletService = walletService;
         _unitOfWork = unitOfWork;
+        _signupOptions = signupOptions;
+        _otpService = otpService;
+        _otpNotificationService = otpNotificationService;
+        _signupSessionRepository = signupSessionRepository;
     }
 
     public async Task<Result<AuthResponse>> Handle(
         RegisterUserCommand request,
         CancellationToken cancellationToken)
     {
-        var existing = await _userRepository.GetByEmailAsync(request.Email);
+        var normalizedEmail = request.Email.Trim().ToLowerInvariant();
+        if (normalizedEmail.EndsWith("@walletapp.internal", StringComparison.OrdinalIgnoreCase))
+            return new Error("User.InvalidEmail", "This email domain is reserved.");
+
+        var existing = await _userRepository.GetByEmailAsync(normalizedEmail);
         if (existing is not null)
             return new Error("User.AlreadyExists", "Email is already registered.");
+
+        var normalizedPhone = string.IsNullOrWhiteSpace(request.Phone) ? string.Empty : request.Phone.Trim();
+        if (!string.IsNullOrEmpty(normalizedPhone))
+        {
+            var existingPhone = await _userRepository.GetByPhoneAsync(normalizedPhone);
+            if (existingPhone is not null)
+                return new Error("User.PhoneAlreadyExists", "Phone number is already registered.");
+        }
 
         var salt = new byte[16];
         System.Security.Cryptography.RandomNumberGenerator.Fill(salt);
         var hash = _argon2Service.HashPassword(request.Password, salt);
 
+        bool requireEmailOtp = _signupOptions?.Value.RequireEmailVerification == true &&
+                               _otpService is not null &&
+                               _otpNotificationService is not null;
+
         var user = new User
         {
-            Email = request.Email.Trim().ToLowerInvariant(),
-            Phone = request.Phone?.Trim() ?? string.Empty,
+            Email = normalizedEmail,
+            Phone = normalizedPhone,
+            PhoneVerified = false,
             FullName = request.FullName.Trim(),
             PasswordHash = hash,
             PasswordSalt = salt,
-            IsActive = true, // activated immediately
-            AccountStatus = "ACTIVE",
-            WalletActivated = true,
-            EmailVerified = true,
+            IsActive = !requireEmailOtp,
+            AccountStatus = requireEmailOtp ? "PENDING_VERIFICATION" : "ACTIVE",
+            WalletActivated = !requireEmailOtp,
+            EmailVerified = !requireEmailOtp,
             TermsAccepted = true,
+            TermsAcceptedAt = DateTime.UtcNow,
+            TermsVersion = "1.0",
+            PrivacyPolicyAccepted = true,
+            PrivacyPolicyAcceptedAt = DateTime.UtcNow,
+            PrivacyPolicyVersion = "1.0",
             KycStatus = "PENDING",
             CreatedAt = DateTime.UtcNow,
             UpdatedAt = DateTime.UtcNow
@@ -72,6 +106,42 @@ internal sealed class RegisterUserCommandHandler
         // Create HD wallets for new user
         await _walletService.CreateHdWalletsForUserAsync(user);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
+
+        if (requireEmailOtp)
+        {
+            var code = await _otpService!.GenerateOtpAsync(user.Id, OtpPurpose.AccountActivation, request.IpAddress);
+            await _otpNotificationService!.SendOtpAsync(user.Email, null, code, OtpPurpose.AccountActivation);
+
+            string? onboardingSessionToken = null;
+            if (_signupSessionRepository is not null)
+            {
+                onboardingSessionToken = Guid.NewGuid().ToString("N");
+                await _signupSessionRepository.AddAsync(new SignupSession
+                {
+                    UserId = user.Id,
+                    SessionToken = onboardingSessionToken,
+                    Step = "EmailVerification",
+                    ExpiresAt = DateTime.UtcNow.AddHours(2),
+                    IpAddress = request.IpAddress
+                });
+                await _unitOfWork.SaveChangesAsync(cancellationToken);
+            }
+
+            return new AuthResponse(
+                Success: true,
+                AccessToken: null,
+                RefreshToken: null,
+                Email: user.Email,
+                FullName: user.FullName,
+                ErrorMessage: null,
+                UserId: user.Id,
+                KycStatus: user.KycStatus,
+                AccountStatus: user.AccountStatus,
+                OnboardingRequired: true,
+                NextStep: "EmailVerification",
+                TermsAccepted: true,
+                SignupSessionToken: onboardingSessionToken);
+        }
 
         var accessToken = _tokenService.GenerateAccessToken(user);
         var refreshToken = _tokenService.GenerateRefreshToken();

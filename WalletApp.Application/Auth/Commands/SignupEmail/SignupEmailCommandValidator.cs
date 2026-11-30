@@ -8,7 +8,10 @@ public sealed class SignupEmailCommandValidator : AbstractValidator<SignupEmailC
     {
         RuleFor(x => x.Email)
             .NotEmpty().WithMessage("Email is required.")
-            .EmailAddress().WithMessage("A valid email address is required.");
+            .EmailAddress().WithMessage("A valid email address is required.")
+            .MaximumLength(254).WithMessage("Email must not exceed 254 characters.")
+            .Must(email => !email.Trim().EndsWith("@walletapp.internal", System.StringComparison.OrdinalIgnoreCase))
+            .WithMessage("This email domain is reserved.");
 
         RuleFor(x => x.Password)
             .NotEmpty().WithMessage("Password is required.")

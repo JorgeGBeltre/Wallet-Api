@@ -15,9 +15,10 @@ public sealed class IdempotencyStore : IIdempotencyStore
 
     public async Task<IdempotentResponse?> TryGetAsync(string key, CancellationToken ct = default)
     {
+        var cutoff = DateTime.UtcNow.AddHours(-24);
         var record = await _dbContext.IdempotencyRecords
             .AsNoTracking()
-            .FirstOrDefaultAsync(r => r.Key == key, ct);
+            .FirstOrDefaultAsync(r => r.Key == key && r.CreatedAt >= cutoff, ct);
 
         return record is null
             ? null

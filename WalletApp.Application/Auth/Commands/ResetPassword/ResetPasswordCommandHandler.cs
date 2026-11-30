@@ -37,9 +37,15 @@ internal sealed class ResetPasswordCommandHandler : IRequestHandler<ResetPasswor
 
     public async Task<Result> Handle(ResetPasswordCommand request, CancellationToken cancellationToken)
     {
-        var user = await _userRepository.GetByEmailAsync(request.Email);
-        if (user is null)
+        var normalizedEmail = (request.Email ?? string.Empty).Trim().ToLowerInvariant();
+        var user = await _userRepository.GetByEmailAsync(normalizedEmail);
+        if (user is null ||
+            user.IsDeleted ||
+            string.Equals(user.AccountStatus, "DELETED", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(user.AccountStatus, "SUSPENDED", StringComparison.OrdinalIgnoreCase))
+        {
             return new Error("Otp.Invalid", "Invalid or expired OTP code.");
+        }
 
         bool isValid = await _otpService.VerifyOtpAsync(user.Id, OtpPurpose.PasswordReset, request.Code);
         if (!isValid)

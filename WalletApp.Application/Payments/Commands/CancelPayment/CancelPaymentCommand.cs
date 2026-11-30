@@ -39,14 +39,23 @@ internal sealed class CancelPaymentCommandHandler : IRequestHandler<CancelPaymen
             return Result.Failure<PaymentResponseDto>(new Error("Payment.NotFound", $"Payment with ID {request.PaymentId} was not found."));
         }
 
-        if (tx.Status == PaymentTransactionStatus.Completed || tx.Status == PaymentTransactionStatus.Cancelled)
+        if (tx.Status is PaymentTransactionStatus.Completed
+            or PaymentTransactionStatus.Cancelled
+            or PaymentTransactionStatus.Declined
+            or PaymentTransactionStatus.Failed)
         {
             return Result.Failure<PaymentResponseDto>(new Error("Payment.InvalidState", $"Cannot cancel payment in status {tx.Status}."));
         }
 
         if (!string.IsNullOrEmpty(tx.ProviderTransactionId))
         {
-            await _paymentProvider.CancelAsync(tx.ProviderTransactionId, cancellationToken);
+            var cancelResult = await _paymentProvider.CancelAsync(tx.ProviderTransactionId, cancellationToken);
+            if (!cancelResult.IsSuccess)
+            {
+                return Result.Failure<PaymentResponseDto>(new Error(
+                    "Payment.CancelFailed",
+                    cancelResult.ErrorMessage ?? "Payment gateway rejected cancellation."));
+            }
         }
 
         tx.TransitionTo(PaymentTransactionStatus.Cancelled, "Payment cancelled by user.");

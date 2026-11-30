@@ -20,5 +20,8 @@ namespace WalletApp.Application.Interfaces
 
         /// <summary>Retrieves a recorded payment by provider order id, or null if not found.</summary>
         Task<Payment?> GetByOrderIdAsync(string orderId);
+
+        /// <summary>Retrieves a recorded payment by provider capture id (used for refund/reversal webhooks lacking custom_id).</summary>
+        Task<Payment?> GetByCaptureIdAsync(string captureId) => Task.FromResult<Payment?>(null);
     }
 }

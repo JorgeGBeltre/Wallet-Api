@@ -62,7 +62,9 @@ public class AdminService : IAdminService
         user.IsLocked = request.Lock;
         if (request.Lock)
         {
-            var durationMinutes = request.LockDurationMinutes > 0 ? request.LockDurationMinutes : 60;
+            var durationMinutes = request.LockDurationMinutes > 0
+                ? Math.Min(request.LockDurationMinutes, 525_600) // Cap at 1 year (525,600 min) to prevent DateTime overflow
+                : 60;
             user.LockedUntil = DateTime.UtcNow.AddMinutes(durationMinutes);
             user.FailedLoginAttempts = 0;
 
@@ -109,10 +111,13 @@ public class AdminService : IAdminService
         var user = await _userRepository.GetByIdAsync(userId);
         if (user is null) return false;
 
-        var normalized = request.KycStatus?.Trim().ToUpperInvariant() ?? "PENDING";
+        var normalized = request.KycStatus?.Trim().ToUpperInvariant() ?? string.Empty;
         // Normalize legacy "VERIFIED" status to canonical "APPROVED" expected by KycEnforcementBehavior & AccountActivationService.
         if (normalized == "VERIFIED")
             normalized = "APPROVED";
+
+        if (normalized is not ("PENDING" or "APPROVED" or "REJECTED"))
+            throw new ArgumentException("KycStatus must be PENDING, APPROVED, or REJECTED.", nameof(request));
 
         user.KycStatus = normalized;
         _userRepository.Update(user);

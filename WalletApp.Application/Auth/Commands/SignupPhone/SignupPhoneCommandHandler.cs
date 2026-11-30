@@ -58,11 +58,17 @@ public sealed class SignupPhoneCommandHandler
 
         if (existing is not null)
         {
-            if (existing.IsDeleted || existing.AccountStatus == "DELETED")
-                return new Error("Auth.AccountInactive", "Account is deactivated.");
+            if (existing.IsDeleted ||
+                string.Equals(existing.AccountStatus, "DELETED", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(existing.AccountStatus, "SUSPENDED", StringComparison.OrdinalIgnoreCase))
+            {
+                return new Error("Auth.AccountInactive", "Account is deactivated or suspended.");
+            }
 
-            if (existing.IsLocked && existing.LockedUntil.HasValue && existing.LockedUntil.Value > DateTime.UtcNow)
-                return new Error("Auth.AccountLocked", $"Account is locked until {existing.LockedUntil.Value:u}.");
+            if (existing.IsLocked && (!existing.LockedUntil.HasValue || existing.LockedUntil.Value > DateTime.UtcNow))
+                return new Error("Auth.AccountLocked", existing.LockedUntil.HasValue
+                    ? $"Account is locked until {existing.LockedUntil.Value:u}."
+                    : "Account is locked.");
 
             if (existing.IsActive)
             {
@@ -116,9 +122,21 @@ public sealed class SignupPhoneCommandHandler
                     : "Pending account verification resumed.");
         }
 
-        var normalizedEmail = string.IsNullOrWhiteSpace(request.Email)
-            ? $"phone_{normalizedPhone.Replace("+", "")}@walletapp.internal"
-            : request.Email.Trim().ToLowerInvariant();
+        string normalizedEmail;
+        if (string.IsNullOrWhiteSpace(request.Email))
+        {
+            normalizedEmail = $"phone_{normalizedPhone.Replace("+", "")}@walletapp.internal";
+        }
+        else
+        {
+            normalizedEmail = request.Email.Trim().ToLowerInvariant();
+            if (normalizedEmail.EndsWith("@walletapp.internal", StringComparison.OrdinalIgnoreCase))
+                return new Error("User.InvalidEmail", "This email domain is reserved.");
+
+            var existingEmailOwner = await _userRepository.GetByEmailAsync(normalizedEmail);
+            if (existingEmailOwner is not null)
+                return new Error("User.AlreadyExists", "Email is already registered.");
+        }
 
         var user = new User
         {

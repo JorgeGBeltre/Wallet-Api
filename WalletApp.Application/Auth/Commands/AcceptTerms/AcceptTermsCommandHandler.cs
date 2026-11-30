@@ -41,28 +41,23 @@ public sealed class AcceptTermsCommandHandler
         AcceptTermsCommand request,
         CancellationToken cancellationToken)
     {
-        User? user = null;
-        SignupSession? session = null;
+        if (string.IsNullOrWhiteSpace(request.SessionToken))
+            return new Error("Auth.SessionRequired", "A valid onboarding session token is required.");
 
-        if (!string.IsNullOrWhiteSpace(request.SessionToken))
-        {
-            session = await _signupSessionRepository.GetByTokenAsync(request.SessionToken);
-            if (session is null || session.IsCompleted || session.ExpiresAt <= DateTime.UtcNow)
-                return new Error("Session.Expired", "Onboarding session is invalid, expired, or already completed.");
+        var session = await _signupSessionRepository.GetByTokenAsync(request.SessionToken);
+        if (session is null || session.IsCompleted || session.ExpiresAt <= DateTime.UtcNow)
+            return new Error("Session.Expired", "Onboarding session is invalid, expired, or already completed.");
 
-            user = await _userRepository.GetByIdAsync(session.UserId);
-        }
-
-        if (user == null && !string.IsNullOrWhiteSpace(request.Email))
-        {
-            user = await _userRepository.GetByEmailAsync(request.Email.Trim().ToLowerInvariant());
-        }
+        var user = await _userRepository.GetByIdAsync(session.UserId);
 
         if (user == null || user.IsDeleted || string.Equals(user.AccountStatus, "DELETED", StringComparison.OrdinalIgnoreCase))
             return new Error("User.NotFound", "User or onboarding session not found.");
 
-        if (session is null && user.IsActive)
-            return new Error("Auth.SessionRequired", "A valid onboarding session token is required.");
+        if (string.Equals(user.AccountStatus, "SUSPENDED", StringComparison.OrdinalIgnoreCase))
+            return new Error("Auth.AccountInactive", "Account is suspended.");
+
+        if (user.IsLocked && (!user.LockedUntil.HasValue || user.LockedUntil.Value > DateTime.UtcNow))
+            return new Error("Auth.AccountLocked", "Account is locked.");
 
         user.TermsAccepted = true;
         user.TermsAcceptedAt = DateTime.UtcNow;

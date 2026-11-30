@@ -289,9 +289,40 @@ namespace WalletApp.Infrastructure.External.PayPal
                 if (string.IsNullOrWhiteSpace(reference))
                     return null;
 
-                if (!resource.TryGetProperty("custom_id", out var customEl) ||
-                    !Guid.TryParse(customEl.GetString(), out var userId) ||
-                    userId == Guid.Empty)
+                Guid userId = Guid.Empty;
+                if (resource.TryGetProperty("custom_id", out var customEl))
+                {
+                    Guid.TryParse(customEl.GetString(), out userId);
+                }
+
+                string? parentCaptureId = null;
+                if (action == PayPalLedgerAction.Debit &&
+                    resource.TryGetProperty("links", out var linksEl) &&
+                    linksEl.ValueKind == JsonValueKind.Array)
+                {
+                    foreach (var link in linksEl.EnumerateArray())
+                    {
+                        if (link.TryGetProperty("rel", out var relEl) &&
+                            string.Equals(relEl.GetString(), "up", StringComparison.OrdinalIgnoreCase) &&
+                            link.TryGetProperty("href", out var hrefEl))
+                        {
+                            var href = hrefEl.GetString();
+                            const string marker = "/captures/";
+                            int idx = href?.IndexOf(marker, StringComparison.OrdinalIgnoreCase) ?? -1;
+                            if (idx >= 0 && href is not null)
+                            {
+                                var candidate = href[(idx + marker.Length)..].Split('?', '/')[0].Trim();
+                                if (!string.IsNullOrEmpty(candidate))
+                                {
+                                    parentCaptureId = candidate;
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (userId == Guid.Empty && (action != PayPalLedgerAction.Debit || string.IsNullOrWhiteSpace(parentCaptureId)))
                     return null;
 
                 decimal amount = 0m;
@@ -312,6 +343,7 @@ namespace WalletApp.Infrastructure.External.PayPal
                 {
                     Action = action,
                     Reference = reference,
+                    CaptureId = parentCaptureId,
                     UserId = userId,
                     Amount = amount,
                     Currency = currency,

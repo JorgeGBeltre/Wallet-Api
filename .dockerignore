@@ -6,5 +6,7 @@
 **/.vscode
 **/*.db
 **/*.log
+**/logs
+WalletApp.API/logs
 **/*.user
 **/*.*proj.user

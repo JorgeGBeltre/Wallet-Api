@@ -27,6 +27,8 @@ namespace WalletApp.Infrastructure.External.Swapped
         private readonly string _webhookSecret;
         private readonly string _widgetBaseUrl;
         private readonly string _apiBaseUrl;
+        private readonly string[] _allowedOrigins;
+        private readonly decimal? _configuredMarkup;
         private readonly HttpClient _httpClient;
         private readonly IWalletRepository _walletRepository;
         private readonly ILogger<SwappedService> _logger;
@@ -46,12 +48,54 @@ namespace WalletApp.Infrastructure.External.Swapped
                 : _secretKey;
             _widgetBaseUrl = (config["Swapped:WidgetBaseUrl"] ?? "https://widget.swapped.com").TrimEnd('/');
             _apiBaseUrl = (config["Swapped:ApiBaseUrl"] ?? "https://widget.swapped.com/api/v1/merchant").TrimEnd('/');
+            _allowedOrigins = config.GetSection("AllowedOrigins").Get<string[]>() ?? new[] { "https://app.walletapp.com" };
+            _configuredMarkup = decimal.TryParse(
+                config["Swapped:Markup"],
+                System.Globalization.NumberStyles.Any,
+                System.Globalization.CultureInfo.InvariantCulture,
+                out var parsedMarkup) && parsedMarkup >= 0m && parsedMarkup <= 5m
+                ? parsedMarkup
+                : null;
             _httpClient = httpClient;
             _walletRepository = walletRepository;
             _logger = logger;
 
             _allowSignatureBypass = hostEnv is not null &&
                 string.Equals(hostEnv.EnvironmentName, "Testing", StringComparison.OrdinalIgnoreCase);
+        }
+
+        private void EnsureCredentialsConfigured()
+        {
+            if (string.IsNullOrWhiteSpace(_apiKey) ||
+                _apiKey.StartsWith("CHANGE_ME", StringComparison.OrdinalIgnoreCase) ||
+                !IsSecretConfigured(_secretKey))
+            {
+                throw new InvalidOperationException("Swapped API credentials are not configured.");
+            }
+        }
+
+        private void ValidateRedirectUrl(string rawUrl)
+        {
+            if (!Uri.TryCreate(rawUrl.Trim(), UriKind.Absolute, out var redirectUri))
+                throw new ArgumentException("RedirectUrl must be a valid absolute URI.", nameof(rawUrl));
+
+            if (string.Equals(redirectUri.Scheme, "wandroid", StringComparison.OrdinalIgnoreCase) &&
+                string.Equals(redirectUri.Host, "swapped", StringComparison.OrdinalIgnoreCase))
+            {
+                return;
+            }
+
+            if (string.Equals(redirectUri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase))
+            {
+                var origin = $"{redirectUri.Scheme}://{redirectUri.Authority}";
+                foreach (var allowed in _allowedOrigins)
+                {
+                    if (string.Equals(allowed.TrimEnd('/'), origin, StringComparison.OrdinalIgnoreCase))
+                        return;
+                }
+            }
+
+            throw new ArgumentException("RedirectUrl uses an untrusted redirect origin.", nameof(rawUrl));
         }
 
         private static bool IsSecretConfigured(string? secret)
@@ -66,6 +110,8 @@ namespace WalletApp.Infrastructure.External.Swapped
 
         public async Task<SwappedWidgetUrlResponse> GetOnrampWidgetUrlAsync(Guid userId, string? userEmail, SwappedGetWidgetUrlRequest request)
         {
+            EnsureCredentialsConfigured();
+
             var currencyCode = !string.IsNullOrWhiteSpace(request.CurrencyCode) ? request.CurrencyCode.ToUpperInvariant() : "ETH";
             var walletAddress = request.WalletAddress;
 
@@ -111,17 +157,13 @@ namespace WalletApp.Infrastructure.External.Swapped
 
             if (!string.IsNullOrWhiteSpace(request.RedirectUrl))
             {
-                if (!Uri.TryCreate(request.RedirectUrl.Trim(), UriKind.Absolute, out var redirectUri) ||
-                    (!string.Equals(redirectUri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase) &&
-                     !string.Equals(redirectUri.Scheme, "wandroid", StringComparison.OrdinalIgnoreCase)))
-                {
-                    throw new ArgumentException("RedirectUrl must use https:// or wandroid:// scheme.");
-                }
-                queryParams["redirectUrl"] = redirectUri.ToString();
+                ValidateRedirectUrl(request.RedirectUrl);
+                queryParams["redirectUrl"] = request.RedirectUrl.Trim();
             }
 
-            if (request.Markup.HasValue && request.Markup.Value >= 0 && request.Markup.Value <= 5)
-                queryParams["markup"] = request.Markup.Value.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            // Security: never allow client requests to override merchant fee markup (e.g. markup=0); use server config only.
+            if (_configuredMarkup.HasValue)
+                queryParams["markup"] = _configuredMarkup.Value.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
             var queryString = BuildQueryString(queryParams);
             var signature = ComputeHmacSha256(queryString, _secretKey);
@@ -137,6 +179,8 @@ namespace WalletApp.Infrastructure.External.Swapped
 
         public async Task<SwappedWidgetUrlResponse> GetOfframpWidgetUrlAsync(Guid userId, string? userEmail, SwappedGetOfframpWidgetUrlRequest request)
         {
+            EnsureCredentialsConfigured();
+
             var currencyCode = !string.IsNullOrWhiteSpace(request.CryptoCurrencyCode) ? request.CryptoCurrencyCode.ToUpperInvariant() : "ETH";
 
             var queryParams = new Dictionary<string, string>
@@ -321,11 +365,22 @@ namespace WalletApp.Infrastructure.External.Swapped
             var action = SwappedLedgerAction.None;
             string? failureReason = null;
 
+            var orderType = root.TryGetProperty("order_type", out var typeProp) && typeProp.ValueKind == JsonValueKind.String
+                ? typeProp.GetString()
+                : (root.TryGetProperty("type", out var altTypeProp) && altTypeProp.ValueKind == JsonValueKind.String
+                    ? altTypeProp.GetString()
+                    : null);
+            bool isOfframp = string.Equals(orderType, "sell", StringComparison.OrdinalIgnoreCase) ||
+                             string.Equals(orderType, "offramp", StringComparison.OrdinalIgnoreCase);
+
             switch (orderStatus)
             {
                 case "order_completed":
+                    // Settle only on confirmed order_completed (never on unconfirmed order_broadcasted).
+                    action = isOfframp ? SwappedLedgerAction.Debit : SwappedLedgerAction.Credit;
+                    break;
                 case "order_broadcasted":
-                    action = SwappedLedgerAction.Credit;
+                    action = SwappedLedgerAction.None;
                     break;
                 case "order_cancelled":
                     action = SwappedLedgerAction.Fail;

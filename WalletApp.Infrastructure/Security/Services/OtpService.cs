@@ -40,10 +40,8 @@ namespace WalletApp.Infrastructure.Security.Services
                 // 3. Hash the code using BCrypt
                 string codeHash = BCrypt.Net.BCrypt.HashPassword(plainCode);
 
-                // 4. Create new OTP record (60 seconds for verification, 5 mins for resets)
-                var ttlSeconds = (purpose == OtpPurpose.EmailVerification || purpose == OtpPurpose.PhoneVerification || purpose == OtpPurpose.AccountActivation)
-                    ? 60
-                    : 300;
+                // 4. Create new OTP record (5 minutes across all purposes, matching email/SMS copy)
+                const int ttlSeconds = 300;
 
                 var otpCode = new OtpCode
                 {

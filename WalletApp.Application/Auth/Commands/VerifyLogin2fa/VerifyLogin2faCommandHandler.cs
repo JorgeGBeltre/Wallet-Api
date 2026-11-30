@@ -43,13 +43,23 @@ internal sealed class VerifyLogin2faCommandHandler : IRequestHandler<VerifyLogin
 
     public async Task<Result<AuthResponse>> Handle(VerifyLogin2faCommand request, CancellationToken cancellationToken)
     {
-        var user = await _userRepository.GetByEmailAsync(request.Email);
+        var normalizedEmail = (request.Email ?? string.Empty).Trim().ToLowerInvariant();
+        var user = await _userRepository.GetByEmailAsync(normalizedEmail);
         if (user is null)
             return new Error("Auth.InvalidCredentials", "Invalid email or password.");
 
-        if (user.IsLocked && user.LockedUntil.HasValue && user.LockedUntil.Value > DateTime.UtcNow)
-            return new Error("Auth.AccountLocked",
-                $"Account is locked until {user.LockedUntil.Value:u}.");
+        if (user.IsDeleted ||
+            !user.IsActive ||
+            string.Equals(user.AccountStatus, "DELETED", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(user.AccountStatus, "SUSPENDED", StringComparison.OrdinalIgnoreCase))
+        {
+            return new Error("Auth.AccountInactive", "Account is deactivated or suspended.");
+        }
+
+        if (user.IsLocked && (!user.LockedUntil.HasValue || user.LockedUntil.Value > DateTime.UtcNow))
+            return new Error("Auth.AccountLocked", user.LockedUntil.HasValue
+                ? $"Account is locked until {user.LockedUntil.Value:u}."
+                : "Account is locked by an administrator.");
 
         // Security: always re-verify Factor 1 (account password OR verified Google ID token bound to user.GoogleId).
         // Never issue tokens on the strength of a TOTP code alone.
@@ -97,9 +107,12 @@ internal sealed class VerifyLogin2faCommandHandler : IRequestHandler<VerifyLogin
         // Mark the TOTP code as used for 2 minutes to prevent replay attacks
         await _cacheService.SetAsync(cacheKey, true, TimeSpan.FromMinutes(2), cancellationToken);
 
-        user.FailedLoginAttempts = 0;
-        user.IsLocked = false;
-        user.LockedUntil = null;
+        if (user.FailedLoginAttempts > 0 || user.IsLocked)
+        {
+            user.FailedLoginAttempts = 0;
+            user.IsLocked = false;
+            user.LockedUntil = null;
+        }
         user.LastLoginAt = DateTime.UtcNow;
         _userRepository.Update(user);
 

@@ -154,7 +154,15 @@ public sealed class SignupVerificationTests
             EmailVerified = false
         };
 
-        _userRepositoryMock.Setup(r => r.GetByEmailAsync(user.Email)).ReturnsAsync(user);
+        var session = new SignupSession
+        {
+            UserId = user.Id,
+            SessionToken = "valid-session-token",
+            Step = "EmailVerification",
+            ExpiresAt = DateTime.UtcNow.AddHours(1)
+        };
+        _signupSessionRepositoryMock.Setup(r => r.GetByTokenAsync("valid-session-token")).ReturnsAsync(session);
+        _userRepositoryMock.Setup(r => r.GetByIdAsync(user.Id)).ReturnsAsync(user);
         _otpServiceMock.Setup(s => s.VerifyOtpAsync(user.Id, OtpPurpose.EmailVerification, "000000")).ReturnsAsync(false);
         _unitOfWorkMock.Setup(u => u.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
@@ -168,7 +176,7 @@ public sealed class SignupVerificationTests
             _unitOfWorkMock.Object,
             Mock.Of<ILogger<VerifyVerificationOtpCommandHandler>>());
 
-        var command = new VerifyVerificationOtpCommand(null, user.Email, null, "EMAIL", "000000", "1.1.1.1");
+        var command = new VerifyVerificationOtpCommand("valid-session-token", user.Email, null, "EMAIL", "000000", "1.1.1.1");
 
         // Act
         var result = await handler.Handle(command, CancellationToken.None);
@@ -192,7 +200,15 @@ public sealed class SignupVerificationTests
             TermsAccepted = false
         };
 
-        _userRepositoryMock.Setup(r => r.GetByEmailAsync(user.Email)).ReturnsAsync(user);
+        var session = new SignupSession
+        {
+            UserId = user.Id,
+            SessionToken = "valid-terms-token",
+            Step = "TermsAcceptance",
+            ExpiresAt = DateTime.UtcNow.AddHours(1)
+        };
+        _signupSessionRepositoryMock.Setup(r => r.GetByTokenAsync("valid-terms-token")).ReturnsAsync(session);
+        _userRepositoryMock.Setup(r => r.GetByIdAsync(user.Id)).ReturnsAsync(user);
         _unitOfWorkMock.Setup(u => u.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
         var activationService = CreateActivationService();
@@ -204,7 +220,7 @@ public sealed class SignupVerificationTests
             _unitOfWorkMock.Object,
             Mock.Of<ILogger<AcceptTermsCommandHandler>>());
 
-        var command = new AcceptTermsCommand(null, user.Email, "2.0", "2.0", "1.1.1.1");
+        var command = new AcceptTermsCommand("valid-terms-token", user.Email, "2.0", "2.0", "1.1.1.1");
 
         // Act
         var result = await handler.Handle(command, CancellationToken.None);
@@ -233,7 +249,15 @@ public sealed class SignupVerificationTests
             WalletActivated = false
         };
 
-        _userRepositoryMock.Setup(r => r.GetByEmailAsync(user.Email)).ReturnsAsync(user);
+        var session = new SignupSession
+        {
+            UserId = user.Id,
+            SessionToken = "valid-complete-token",
+            Step = "Completed",
+            ExpiresAt = DateTime.UtcNow.AddHours(1)
+        };
+        _signupSessionRepositoryMock.Setup(r => r.GetByTokenAsync("valid-complete-token")).ReturnsAsync(session);
+        _userRepositoryMock.Setup(r => r.GetByIdAsync(user.Id)).ReturnsAsync(user);
         _tokenServiceMock.Setup(t => t.GenerateAccessToken(user)).Returns("valid-access-token");
         _tokenServiceMock.Setup(t => t.GenerateRefreshToken()).Returns("valid-refresh-token");
         _walletServiceMock.Setup(w => w.CreateHdWalletsForUserAsync(user)).ReturnsAsync(new System.Collections.Generic.List<Wallet>());
@@ -252,7 +276,7 @@ public sealed class SignupVerificationTests
             _unitOfWorkMock.Object,
             Mock.Of<ILogger<CompleteSignupCommandHandler>>());
 
-        var command = new CompleteSignupCommand(null, user.Email, "1.1.1.1");
+        var command = new CompleteSignupCommand("valid-complete-token", user.Email, "1.1.1.1");
 
         // Act
         var result = await handler.Handle(command, CancellationToken.None);
@@ -285,7 +309,15 @@ public sealed class SignupVerificationTests
             WalletActivated = false
         };
 
-        _userRepositoryMock.Setup(r => r.GetByEmailAsync(user.Email)).ReturnsAsync(user);
+        var session = new SignupSession
+        {
+            UserId = user.Id,
+            SessionToken = "incomplete-session-token",
+            Step = "PhoneVerification",
+            ExpiresAt = DateTime.UtcNow.AddHours(1)
+        };
+        _signupSessionRepositoryMock.Setup(r => r.GetByTokenAsync("incomplete-session-token")).ReturnsAsync(session);
+        _userRepositoryMock.Setup(r => r.GetByIdAsync(user.Id)).ReturnsAsync(user);
 
         var activationService = CreateActivationService();
         var handler = new CompleteSignupCommandHandler(
@@ -300,7 +332,7 @@ public sealed class SignupVerificationTests
             _unitOfWorkMock.Object,
             Mock.Of<ILogger<CompleteSignupCommandHandler>>());
 
-        var command = new CompleteSignupCommand(null, user.Email, "1.1.1.1");
+        var command = new CompleteSignupCommand("incomplete-session-token", user.Email, "1.1.1.1");
 
         // Act
         var result = await handler.Handle(command, CancellationToken.None);
