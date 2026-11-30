@@ -27,6 +27,9 @@ internal sealed class ExportMnemonicCommandHandler
     private readonly IKeyVaultService _keyVaultService;
     private readonly ILogger<ExportMnemonicCommand> _logger;
     private readonly IGoogleTokenValidator? _googleTokenValidator;
+    private readonly IFirebasePhoneTokenValidator? _firebasePhoneTokenValidator;
+    private readonly IAuditLogRepository? _auditLogRepository;
+    private readonly IUnitOfWork? _unitOfWork;
 
     public ExportMnemonicCommandHandler(
         IUserRepository userRepository,
@@ -34,7 +37,10 @@ internal sealed class ExportMnemonicCommandHandler
         IOtpService otpService,
         IKeyVaultService keyVaultService,
         ILogger<ExportMnemonicCommand> logger,
-        IGoogleTokenValidator? googleTokenValidator = null)
+        IGoogleTokenValidator? googleTokenValidator = null,
+        IFirebasePhoneTokenValidator? firebasePhoneTokenValidator = null,
+        IAuditLogRepository? auditLogRepository = null,
+        IUnitOfWork? unitOfWork = null)
     {
         _userRepository = userRepository;
         _argon2Service = argon2Service;
@@ -42,18 +48,23 @@ internal sealed class ExportMnemonicCommandHandler
         _keyVaultService = keyVaultService;
         _logger = logger;
         _googleTokenValidator = googleTokenValidator;
+        _firebasePhoneTokenValidator = firebasePhoneTokenValidator;
+        _auditLogRepository = auditLogRepository;
+        _unitOfWork = unitOfWork;
     }
 
     public async Task<Result<MnemonicResponse>> Handle(
         ExportMnemonicCommand request, CancellationToken cancellationToken)
     {
         var user = await _userRepository.GetByIdAsync(request.UserId);
-        if (user is null)
+        if (user is null || !user.IsActive || user.IsDeleted)
             return new Error("Auth.InvalidCredentials", "Invalid credentials or verification code.");
 
-        // Factor 1: password (or verified Google ID token for Google-linked accounts).
-        // Wrong Factor 1 -> generic auth error, never proceed to OTP verification or decryption.
-        bool isFactorOneValid = _argon2Service.VerifyPassword(request.Password, user.PasswordHash, user.PasswordSalt);
+        bool hasPassword = !string.IsNullOrWhiteSpace(user.PasswordHash) && user.PasswordSalt is { Length: > 0 };
+        bool isPhoneOnlyAccount = !hasPassword && string.IsNullOrWhiteSpace(user.GoogleId) && user.PhoneVerified;
+
+        // Factor 1: password, verified Google ID token, or explicit confirmation / Firebase Phone JWT for phone-only accounts.
+        bool isFactorOneValid = hasPassword && _argon2Service.VerifyPassword(request.Password, user.PasswordHash, user.PasswordSalt);
         if (!isFactorOneValid &&
             !string.IsNullOrWhiteSpace(user.GoogleId) &&
             !string.IsNullOrWhiteSpace(request.Password) &&
@@ -62,6 +73,22 @@ internal sealed class ExportMnemonicCommandHandler
             var googlePayload = await _googleTokenValidator.ValidateAsync(request.Password, cancellationToken);
             isFactorOneValid = googlePayload is not null &&
                                string.Equals(googlePayload.Subject, user.GoogleId, StringComparison.Ordinal);
+        }
+
+        if (!isFactorOneValid && isPhoneOnlyAccount && !string.IsNullOrWhiteSpace(request.Password))
+        {
+            var trimmed = request.Password.Trim();
+            if (string.Equals(trimmed, "EXPORTAR", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(trimmed, "EXPORT", StringComparison.OrdinalIgnoreCase))
+            {
+                isFactorOneValid = true;
+            }
+            else if (_firebasePhoneTokenValidator is not null && !string.IsNullOrWhiteSpace(user.Phone))
+            {
+                var verifiedPhone = await _firebasePhoneTokenValidator.ValidatePhoneAsync(trimmed, cancellationToken);
+                isFactorOneValid = !string.IsNullOrWhiteSpace(verifiedPhone) &&
+                                   string.Equals(verifiedPhone.Trim(), user.Phone.Trim(), StringComparison.Ordinal);
+            }
         }
 
         if (!isFactorOneValid)
@@ -79,6 +106,21 @@ internal sealed class ExportMnemonicCommandHandler
         try
         {
             var mnemonic = Encoding.UTF8.GetString(mnemonicBytes);
+
+            if (_auditLogRepository is not null && _unitOfWork is not null)
+            {
+                await _auditLogRepository.AddAsync(new WalletApp.Domain.Entities.AuditLog
+                {
+                    UserId = user.Id,
+                    Action = "MNEMONIC_EXPORTED",
+                    ResourceType = "Wallet",
+                    ResourceId = user.Id.ToString(),
+                    Metadata = "User exported encrypted BIP39 recovery mnemonic after two-factor verification.",
+                    Severity = "WARNING",
+                    CreatedAt = DateTime.UtcNow
+                });
+                await _unitOfWork.SaveChangesAsync(cancellationToken);
+            }
 
             // Audit that an export happened, WITHOUT ever logging the secret itself.
             _logger.LogInformation("mnemonic exported for user {UserId}", user.Id);

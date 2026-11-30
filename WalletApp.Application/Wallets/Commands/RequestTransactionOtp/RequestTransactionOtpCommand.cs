@@ -35,8 +35,9 @@ internal sealed class RequestTransactionOtpCommandHandler
         if (user is null)
             return new Error("User.NotFound", "User not found.");
 
+        var verifiedPhone = user.PhoneVerified && !string.IsNullOrWhiteSpace(user.Phone) ? user.Phone : null;
         var otp = await _otpService.GenerateOtpAsync(user.Id, OtpPurpose.TransactionConfirm);
-        await _otpNotificationService.SendOtpAsync(user.Email, user.Phone, otp, OtpPurpose.TransactionConfirm);
+        await _otpNotificationService.SendOtpAsync(user.Email, verifiedPhone, otp, OtpPurpose.TransactionConfirm);
 
         return Result.Success();
     }

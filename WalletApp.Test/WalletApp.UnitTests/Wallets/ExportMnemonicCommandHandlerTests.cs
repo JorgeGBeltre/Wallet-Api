@@ -180,6 +180,7 @@ public sealed class RequestMnemonicOtpCommandHandlerTests
         {
             Email = "user@example.com",
             Phone = "+18095550000",
+            PhoneVerified = true,
             FullName = "Test User",
             PasswordHash = "hash",
             PasswordSalt = new byte[16],

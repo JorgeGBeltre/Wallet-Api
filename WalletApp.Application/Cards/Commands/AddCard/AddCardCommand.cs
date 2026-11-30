@@ -43,7 +43,8 @@ public sealed class AddCardCommandValidator : AbstractValidator<AddCardCommand>
             .MaximumLength(200).WithMessage("Cardholder name must not exceed 200 characters.");
 
         RuleFor(x => x.CardData.CardToken)
-            .NotEmpty().WithMessage("Card token is required.");
+            .NotEmpty().WithMessage("Card token is required.")
+            .MaximumLength(64).WithMessage("Card token must not exceed 64 characters.");
 
         RuleFor(x => x.CardData.Last4Digits)
             .NotEmpty().WithMessage("Last 4 digits are required.")

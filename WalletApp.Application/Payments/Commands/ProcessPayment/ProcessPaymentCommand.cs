@@ -50,20 +50,21 @@ public sealed class ProcessPaymentCommandHandler : IRequestHandler<ProcessPaymen
     public async Task<Result<PaymentResponseDto>> Handle(ProcessPaymentCommand command, CancellationToken cancellationToken)
     {
         var req = command.Request;
-        var idempotencyKey = command.IdempotencyKey;
+        var rawIdempotencyKey = string.IsNullOrWhiteSpace(command.IdempotencyKey)
+            ? null
+            : command.IdempotencyKey.Trim();
+        var scopedIdempotencyKey = rawIdempotencyKey is not null
+            ? $"{command.UserId:N}:{rawIdempotencyKey}"
+            : null;
 
-        // 1. Check idempotency if key is present
-        if (!string.IsNullOrWhiteSpace(idempotencyKey))
+        // 1. Check idempotency if key is present (scoped per user, with legacy fallback for same owner)
+        if (rawIdempotencyKey is not null)
         {
-            var existingTx = await _transactionRepository.GetByIdempotencyKeyAsync(idempotencyKey);
-            if (existingTx != null)
+            var existingTx = await _transactionRepository.GetByIdempotencyKeyAsync(scopedIdempotencyKey!)
+                             ?? await _transactionRepository.GetByIdempotencyKeyAsync(rawIdempotencyKey);
+            if (existingTx is not null && existingTx.UserId == command.UserId)
             {
-                if (existingTx.UserId != command.UserId)
-                {
-                    return new Error("Payment.Forbidden", "Idempotency key belongs to another user.");
-                }
-
-                _logger.LogInformation("Idempotent payment request detected for key {IdempotencyKey}", idempotencyKey);
+                _logger.LogInformation("Idempotent payment request detected for key {IdempotencyKey}", scopedIdempotencyKey);
                 return Result.Create(MapToDto(existingTx));
             }
         }
@@ -92,14 +93,23 @@ public sealed class ProcessPaymentCommandHandler : IRequestHandler<ProcessPaymen
             }
         }
 
-        var txRef = !string.IsNullOrEmpty(req.OrderId) ? req.OrderId : $"TX-{Guid.NewGuid():N}"[..18].ToUpperInvariant();
+        string txRef;
+        if (!string.IsNullOrWhiteSpace(req.OrderId))
+        {
+            var rawOrderRef = $"{command.UserId.ToString("N")[..12].ToUpperInvariant()}:{req.OrderId.Trim()}";
+            txRef = rawOrderRef.Length > 100 ? rawOrderRef[..100] : rawOrderRef;
+        }
+        else
+        {
+            txRef = $"TX-{Guid.NewGuid():N}"[..18].ToUpperInvariant();
+        }
 
         // 3. Initialize PaymentTransaction in Created state
         var transaction = new PaymentTransaction
         {
             UserId = command.UserId,
             TransactionReference = txRef,
-            IdempotencyKey = idempotencyKey,
+            IdempotencyKey = scopedIdempotencyKey,
             Amount = req.Amount,
             Currency = req.Currency.ToUpperInvariant(),
             Status = PaymentTransactionStatus.Created,
@@ -127,7 +137,7 @@ public sealed class ProcessPaymentCommandHandler : IRequestHandler<ProcessPaymen
         var authRequest = new PaymentAuthorizationRequest(
             UserId: command.UserId,
             TransactionReference: transaction.TransactionReference,
-            IdempotencyKey: idempotencyKey,
+            IdempotencyKey: scopedIdempotencyKey,
             Amount: transaction.Amount,
             Currency: transaction.Currency,
             PaymentToken: req.PaymentToken,
@@ -199,13 +209,23 @@ public sealed class ProcessPaymentCommandValidator : AbstractValidator<ProcessPa
     {
         RuleFor(x => x.UserId).NotEmpty().WithMessage("UserId is required.");
         RuleFor(x => x.Request.Amount)
-            .GreaterThan(0).WithMessage("Payment amount must be greater than zero.");
+            .GreaterThan(0).WithMessage("Payment amount must be greater than zero.")
+            .LessThanOrEqualTo(100_000m).WithMessage("Payment amount exceeds maximum single-payment limit.");
 
         RuleFor(x => x.Request.Currency)
             .NotEmpty().WithMessage("Currency is required.")
             .Length(3).WithMessage("Currency must be a 3-letter ISO code (e.g. USD, EUR).");
 
         RuleFor(x => x.Request.PaymentToken)
-            .NotEmpty().WithMessage("Payment token is required.");
+            .NotEmpty().WithMessage("Payment token is required.")
+            .MaximumLength(128).WithMessage("Payment token exceeds maximum length.");
+
+        RuleFor(x => x.Request.OrderId)
+            .MaximumLength(80)
+            .When(x => !string.IsNullOrEmpty(x.Request.OrderId));
+
+        RuleFor(x => x.IdempotencyKey)
+            .MaximumLength(64)
+            .When(x => !string.IsNullOrEmpty(x.IdempotencyKey));
     }
 }

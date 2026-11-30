@@ -72,11 +72,7 @@ public sealed class SignupGoogleCommandHandler
 
         if (user is null)
         {
-            // Create pending account
-            var salt = new byte[16];
-            RandomNumberGenerator.Fill(salt);
-            var hash = _argon2Service.HashPassword(Guid.NewGuid().ToString("N") + "A1!", salt);
-
+            // Create pending account without a user-chosen password
             user = new User
             {
                 Email = normalizedEmail,
@@ -85,8 +81,8 @@ public sealed class SignupGoogleCommandHandler
                 GoogleSubject = payload.Subject,
                 GoogleVerified = true,
                 GoogleVerifiedAt = DateTime.UtcNow,
-                PasswordHash = hash,
-                PasswordSalt = salt,
+                PasswordHash = string.Empty,
+                PasswordSalt = Array.Empty<byte>(),
                 AccountStatus = "PENDING_VERIFICATION",
                 IsActive = false,
                 PhoneVerified = false,
@@ -110,6 +106,15 @@ public sealed class SignupGoogleCommandHandler
         }
         else
         {
+            if (user.IsDeleted || user.AccountStatus is "DELETED" or "SUSPENDED")
+                return new Error("Auth.AccountInactive", "Account is deactivated.");
+
+            if (user.IsLocked && user.LockedUntil.HasValue && user.LockedUntil.Value > DateTime.UtcNow)
+                return new Error("Auth.AccountLocked", $"Account is locked until {user.LockedUntil.Value:u}.");
+
+            if (user.IsActive)
+                return new Error("Auth.AlreadyActive", "Account is already active. Please sign in with Google.");
+
             // Link Google Subject and audit
             if (string.IsNullOrEmpty(user.GoogleSubject) || string.IsNullOrEmpty(user.GoogleId))
             {

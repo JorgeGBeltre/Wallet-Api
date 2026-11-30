@@ -100,6 +100,7 @@ public sealed class WalletController : ControllerBase
     /// receive screen on every 30s rotation so senders can resolve the scanned QR.
     /// </summary>
     [HttpPost("ret/register")]
+    [EnableRateLimiting("auth")]
     public async Task<IActionResult> RegisterRet([FromBody] RegisterRetRequest request, CancellationToken ct)
     {
         var result = await _sender.Send(new RegisterRetCommand(CurrentUserId, request.Ret), ct);

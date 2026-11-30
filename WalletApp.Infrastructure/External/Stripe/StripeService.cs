@@ -36,10 +36,17 @@ namespace WalletApp.Infrastructure.External.Stripe
 
         public async Task<StripePaymentIntentResponse> CreatePaymentIntentAsync(Guid userId, StripeCreatePaymentIntentRequest request)
         {
+            if (request is null)
+                throw new ArgumentNullException(nameof(request));
+            if (request.Amount <= 0m || request.Amount > 100_000m)
+                throw new ArgumentException("Payment amount must be between 0.01 and 100,000.", nameof(request));
+            if (string.IsNullOrWhiteSpace(request.Currency))
+                throw new ArgumentException("Currency is required.", nameof(request));
+
             var options = new PaymentIntentCreateOptions
             {
                 Amount = ToStripeAmount(request.Amount, request.Currency),
-                Currency = request.Currency.ToLower(),
+                Currency = request.Currency.Trim().ToLowerInvariant(),
                 PaymentMethodTypes = new List<string> { "card" },
                 Description = request.Description,
                 Metadata = new Dictionary<string, string>
@@ -69,11 +76,11 @@ namespace WalletApp.Infrastructure.External.Stripe
             {
                 if (_allowSignatureBypass && stripeSignature == TestBypassSignature)
                 {
-                    stripeEvent = EventUtility.ParseEvent(json);
+                    stripeEvent = EventUtility.ParseEvent(json, throwOnApiVersionMismatch: false);
                 }
                 else
                 {
-                    stripeEvent = EventUtility.ConstructEvent(json, stripeSignature, _webhookSecret);
+                    stripeEvent = EventUtility.ConstructEvent(json, stripeSignature, _webhookSecret, throwOnApiVersionMismatch: false);
                 }
             }
             catch (Exception ex)
@@ -122,27 +129,45 @@ namespace WalletApp.Infrastructure.External.Stripe
             else if (stripeEvent.Type == "charge.refunded")
             {
                 var charge = stripeEvent.Data.Object as Charge;
-                if (charge != null && Guid.TryParse(charge.Metadata.GetValueOrDefault("UserId"), out var userId))
+                if (charge != null)
                 {
-                    var amount = FromStripeAmount(charge.AmountRefunded, charge.Currency);
-
-                    string refundId = charge.Id;
-                    if (charge.Refunds?.Data != null && charge.Refunds.Data.Count > 0)
+                    Guid userId = Guid.Empty;
+                    if (charge.Metadata != null)
                     {
-                        refundId = charge.Refunds.Data[0].Id;
+                        Guid.TryParse(charge.Metadata.GetValueOrDefault("UserId"), out userId);
                     }
 
-                    return new StripeWebhookEventResponse
+                    if (userId != Guid.Empty || !string.IsNullOrWhiteSpace(charge.PaymentIntentId))
                     {
-                        EventType = stripeEvent.Type,
-                        UserId = userId,
-                        Amount = amount,
-                        Currency = charge.Currency.ToUpper(),
-                        SessionId = charge.PaymentIntentId ?? string.Empty,
-                        PaymentIntentId = charge.PaymentIntentId ?? string.Empty,
-                        Reference = refundId,
-                        Action = StripeLedgerAction.Debit
-                    };
+                        string refundId = charge.Id;
+                        string refundCurrency = charge.Currency ?? "usd";
+                        decimal amount;
+
+                        if (charge.Refunds?.Data != null && charge.Refunds.Data.Count > 0)
+                        {
+                            var latestRefund = charge.Refunds.Data[0];
+                            refundId = latestRefund.Id;
+                            refundCurrency = latestRefund.Currency ?? refundCurrency;
+                            var rawRefundAmount = latestRefund.Amount > 0 ? latestRefund.Amount : charge.AmountRefunded;
+                            amount = FromStripeAmount(rawRefundAmount, refundCurrency);
+                        }
+                        else
+                        {
+                            amount = FromStripeAmount(charge.AmountRefunded, refundCurrency);
+                        }
+
+                        return new StripeWebhookEventResponse
+                        {
+                            EventType = stripeEvent.Type,
+                            UserId = userId,
+                            Amount = amount,
+                            Currency = refundCurrency.ToUpperInvariant(),
+                            SessionId = charge.PaymentIntentId ?? string.Empty,
+                            PaymentIntentId = charge.PaymentIntentId ?? string.Empty,
+                            Reference = refundId,
+                            Action = StripeLedgerAction.Debit
+                        };
+                    }
                 }
             }
 

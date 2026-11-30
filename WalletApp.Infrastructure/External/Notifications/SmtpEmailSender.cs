@@ -29,7 +29,8 @@ public sealed class SmtpEmailSender : IEmailSender
         message.From.Add(new MailboxAddress(_options.FromName, _options.FromAddress));
         message.To.Add(MailboxAddress.Parse(toEmail));
         message.Subject = subject;
-        message.Body = new TextPart("plain") { Text = body };
+        bool looksLikeHtml = !string.IsNullOrWhiteSpace(body) && body.Contains('<') && body.Contains('>');
+        message.Body = new TextPart(looksLikeHtml ? "html" : "plain") { Text = body ?? string.Empty };
 
         var secureOptions = _options.UseStartTls
             ? SecureSocketOptions.StartTls

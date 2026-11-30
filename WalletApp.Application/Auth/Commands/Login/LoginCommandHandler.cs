@@ -46,8 +46,8 @@ internal sealed class LoginCommandHandler : IRequestHandler<LoginCommand, Result
 
     public async Task<Result<AuthResponse>> Handle(LoginCommand request, CancellationToken cancellationToken)
     {
-        var user = await _userRepository.GetByEmailAsync(request.Email);
-        if (user is null)
+        var user = await _userRepository.GetByEmailAsync(request.Email.Trim().ToLowerInvariant());
+        if (user is null || user.IsDeleted || user.AccountStatus == "DELETED")
             return new Error("Auth.InvalidCredentials", "Invalid email or password.");
 
         if (user.IsLocked && user.LockedUntil.HasValue && user.LockedUntil.Value > DateTime.UtcNow)
@@ -70,11 +70,16 @@ internal sealed class LoginCommandHandler : IRequestHandler<LoginCommand, Result
 
         if (!user.IsActive || user.AccountStatus == "PENDING_VERIFICATION")
         {
+            if (user.AccountStatus is not ("PENDING_VERIFICATION" or "AWAITING_GOOGLE_ACTIVATION"))
+            {
+                return new Error("Auth.AccountInactive", "Account is deactivated.");
+            }
+
             var nextStep = _activationService.GetNextOnboardingStep(user);
             if (!user.EmailVerified)
             {
                 var otp = await _otpService.GenerateOtpAsync(user.Id, Domain.Enums.OtpPurpose.EmailVerification, request.IpAddress);
-                await _otpNotificationService.SendOtpAsync(user.Email, user.Phone, otp, Domain.Enums.OtpPurpose.EmailVerification);
+                await _otpNotificationService.SendOtpAsync(user.Email, user.PhoneVerified ? user.Phone : null, otp, Domain.Enums.OtpPurpose.EmailVerification);
             }
             else if (!user.PhoneVerified && !string.IsNullOrWhiteSpace(user.Phone))
             {

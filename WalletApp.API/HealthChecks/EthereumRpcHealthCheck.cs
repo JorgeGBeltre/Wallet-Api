@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using WalletApp.Application.Interfaces;
 
@@ -10,22 +11,37 @@ namespace WalletApp.API.HealthChecks;
 /// </summary>
 public sealed class EthereumRpcHealthCheck : IHealthCheck
 {
-    private readonly IEthereumBlockchainService _ethereum;
+    private const string CacheKey = "health:ethereum_rpc";
+    private static readonly TimeSpan CacheTtl = TimeSpan.FromSeconds(15);
 
-    public EthereumRpcHealthCheck(IEthereumBlockchainService ethereum) => _ethereum = ethereum;
+    private readonly IEthereumBlockchainService _ethereum;
+    private readonly IMemoryCache? _cache;
+
+    public EthereumRpcHealthCheck(IEthereumBlockchainService ethereum, IMemoryCache? cache = null)
+    {
+        _ethereum = ethereum;
+        _cache = cache;
+    }
 
     public async Task<HealthCheckResult> CheckHealthAsync(
         HealthCheckContext context, CancellationToken cancellationToken = default)
     {
+        if (_cache is not null && _cache.TryGetValue(CacheKey, out HealthCheckResult cached))
+            return cached;
+
         try
         {
-            return await _ethereum.IsHealthyAsync()
+            var res = await _ethereum.IsHealthyAsync()
                 ? HealthCheckResult.Healthy("Ethereum RPC reachable.")
                 : HealthCheckResult.Degraded("Ethereum RPC not configured or unreachable (ETH balances degrade to 0).");
+            _cache?.Set(CacheKey, res, CacheTtl);
+            return res;
         }
         catch (Exception ex)
         {
-            return HealthCheckResult.Degraded("Ethereum RPC probe failed.", ex);
+            var degraded = HealthCheckResult.Degraded("Ethereum RPC probe failed.", ex);
+            _cache?.Set(CacheKey, degraded, CacheTtl);
+            return degraded;
         }
     }
 }

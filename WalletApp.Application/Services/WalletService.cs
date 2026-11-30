@@ -331,7 +331,7 @@ namespace WalletApp.Application.Services
                     {
                         txHash = await _ethereumService.SendTransactionAsync(privateKeyBytes, request.ToAddress, request.Amount);
                     }
-                    fee = await _ethereumService.EstimateFeeAsync();
+                    fee = await SafeEstimateFeeAsync(_ethereumService.EstimateFeeAsync);
                 }
                 else if (chainNet.StartsWith("BTC", StringComparison.Ordinal))
                 {
@@ -339,7 +339,7 @@ namespace WalletApp.Application.Services
                         return new SendCryptoResponse(false, null, "USDC transfers are not supported on the Bitcoin network.");
 
                     txHash = await _bitcoinService.SendTransactionAsync(privateKeyBytes, request.ToAddress, request.Amount);
-                    fee = await _bitcoinService.EstimateFeeAsync();
+                    fee = await SafeEstimateFeeAsync(_bitcoinService.EstimateFeeAsync);
                 }
                 else if (chainNet.StartsWith("SOL", StringComparison.Ordinal))
                 {
@@ -352,7 +352,7 @@ namespace WalletApp.Application.Services
                     {
                         txHash = await _solanaService.SendTransactionAsync(privateKeyBytes, request.ToAddress, request.Amount);
                     }
-                    fee = await _solanaService.EstimateFeeAsync();
+                    fee = await SafeEstimateFeeAsync(_solanaService.EstimateFeeAsync);
                 }
                 else
                 {
@@ -384,12 +384,33 @@ namespace WalletApp.Application.Services
             }
             catch (Exception ex)
             {
-                return new SendCryptoResponse(false, null, $"Transaction failed: {ex.Message}");
+                return new SendCryptoResponse(false, null, $"Transaction failed: {SanitizeBlockchainError(ex.Message)}");
             }
             finally
             {
                 Array.Clear(privateKeyBytes, 0, privateKeyBytes.Length);
             }
+        }
+
+        private static async Task<decimal> SafeEstimateFeeAsync(Func<Task<decimal>> estimator)
+        {
+            try
+            {
+                return await estimator();
+            }
+            catch
+            {
+                return 0m;
+            }
+        }
+
+        private static string SanitizeBlockchainError(string? rawMessage)
+        {
+            if (string.IsNullOrWhiteSpace(rawMessage))
+                return "Unable to broadcast transaction.";
+
+            // Scrub any embedded HTTP(S) RPC URLs so private provider API keys are never returned to clients.
+            return System.Text.RegularExpressions.Regex.Replace(rawMessage, @"https?://\S+", "[rpc-endpoint]");
         }
 
         public Task<SwapResponse> SwapCryptoAsync(Guid userId, SwapRequest request)

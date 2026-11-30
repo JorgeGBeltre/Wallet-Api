@@ -57,15 +57,30 @@ public sealed class SignupEmailCommandHandler
         var existing = await _userRepository.GetByEmailAsync(normalizedEmail);
         if (existing is not null)
         {
+            if (existing.IsDeleted || existing.AccountStatus is "DELETED" or "SUSPENDED")
+                return new Error("Auth.AccountInactive", "This account cannot be registered.");
+
+            if (existing.IsLocked && existing.LockedUntil.HasValue && existing.LockedUntil.Value > DateTime.UtcNow)
+                return new Error("Auth.AccountLocked", $"Account is locked until {existing.LockedUntil.Value:u}.");
+
             // If already verified/active, return conflict
-            if (existing.IsActive && existing.AccountStatus == "ACTIVE")
+            if (existing.IsActive || existing.AccountStatus != "PENDING_VERIFICATION")
+            {
+                return new Error("User.AlreadyExists", "Email is already registered.");
+            }
+
+            // Security: require proof of the original password before issuing a new onboarding session
+            // or disclosing masked PII on a pending email account.
+            bool hasPassword = !string.IsNullOrWhiteSpace(existing.PasswordHash) && existing.PasswordSalt is { Length: > 0 };
+            if (!hasPassword || !_argon2Service.VerifyPassword(request.Password, existing.PasswordHash, existing.PasswordSalt))
             {
                 return new Error("User.AlreadyExists", "Email is already registered.");
             }
 
             // User is pending verification — reuse pending user & send new verification OTP
             var pendingOtp = await _otpService.GenerateOtpAsync(existing.Id, OtpPurpose.EmailVerification, request.IpAddress);
-            await _otpNotificationService.SendOtpAsync(existing.Email, existing.Phone, pendingOtp, OtpPurpose.EmailVerification);
+            var existingVerifiedPhone = existing.PhoneVerified && !string.IsNullOrWhiteSpace(existing.Phone) ? existing.Phone : null;
+            await _otpNotificationService.SendOtpAsync(existing.Email, existingVerifiedPhone, pendingOtp, OtpPurpose.EmailVerification);
 
             var existingSessionToken = Guid.NewGuid().ToString("N");
             var existingSession = new SignupSession
@@ -120,9 +135,9 @@ public sealed class SignupEmailCommandHandler
         await _userRepository.AddAsync(user);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
 
-        // Generate and deliver email OTP
+        // Generate and deliver email OTP (do not send SMS to unverified phone)
         var otp = await _otpService.GenerateOtpAsync(user.Id, OtpPurpose.EmailVerification, request.IpAddress);
-        await _otpNotificationService.SendOtpAsync(user.Email, string.IsNullOrWhiteSpace(user.Phone) ? null : user.Phone, otp, OtpPurpose.EmailVerification);
+        await _otpNotificationService.SendOtpAsync(user.Email, null, otp, OtpPurpose.EmailVerification);
 
         // Create onboarding session
         var sessionToken = Guid.NewGuid().ToString("N");

@@ -24,13 +24,14 @@ internal sealed class ForgotPasswordCommandHandler : IRequestHandler<ForgotPassw
 
     public async Task<Result> Handle(ForgotPasswordCommand request, CancellationToken cancellationToken)
     {
-        var user = await _userRepository.GetByEmailAsync(request.Email);
+        var user = await _userRepository.GetByEmailAsync(request.Email.Trim().ToLowerInvariant());
         // Always return success to avoid user enumeration
-        if (user is null)
+        if (user is null || user.IsDeleted || user.AccountStatus == "DELETED")
             return Result.Success();
 
+        var verifiedPhone = user.PhoneVerified && !string.IsNullOrWhiteSpace(user.Phone) ? user.Phone : null;
         var otp = await _otpService.GenerateOtpAsync(user.Id, OtpPurpose.PasswordReset);
-        await _otpNotificationService.SendOtpAsync(user.Email, user.Phone, otp, OtpPurpose.PasswordReset);
+        await _otpNotificationService.SendOtpAsync(user.Email, verifiedPhone, otp, OtpPurpose.PasswordReset);
 
         return Result.Success();
     }

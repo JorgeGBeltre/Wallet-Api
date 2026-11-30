@@ -38,8 +38,11 @@ internal sealed class ActivateAccountCommandHandler : IRequestHandler<ActivateAc
     public async Task<Result<AuthResponse>> Handle(ActivateAccountCommand request, CancellationToken cancellationToken)
     {
         var user = await _userRepository.GetByEmailAsync(request.Email.Trim().ToLowerInvariant());
-        if (user is null)
+        if (user is null || user.IsDeleted || user.AccountStatus is "DELETED" or "SUSPENDED")
             return new Error("User.NotFound", "User not found.");
+
+        if (user.IsLocked && user.LockedUntil.HasValue && user.LockedUntil.Value > DateTime.UtcNow)
+            return new Error("Auth.AccountLocked", $"Account is locked until {user.LockedUntil.Value:u}.");
 
         if (user.IsActive && user.WalletActivated)
             return new Error("User.AlreadyActive", "Account is already active.");
@@ -48,6 +51,9 @@ internal sealed class ActivateAccountCommandHandler : IRequestHandler<ActivateAc
                        || await _otpService.VerifyOtpAsync(user.Id, OtpPurpose.EmailVerification, request.Code);
         if (!isValid)
             return new Error("Otp.Invalid", "Invalid or expired activation OTP.");
+
+        if (!user.PhoneVerified)
+            user.Phone = string.Empty;
 
         user.EmailVerified = true;
         user.EmailVerifiedAt = DateTime.UtcNow;

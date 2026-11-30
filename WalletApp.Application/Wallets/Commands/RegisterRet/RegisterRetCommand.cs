@@ -22,7 +22,10 @@ internal sealed partial class RegisterRetCommandHandler : IRequestHandler<Regist
         if (string.IsNullOrEmpty(request.Ret) || !RetFormat().IsMatch(request.Ret))
             return new Error("Ret.InvalidFormat", "RET must be 64 hexadecimal characters.");
 
-        await _retRegistry.RegisterAsync(request.Ret, request.UserId, cancellationToken);
+        var registered = await _retRegistry.TryRegisterAsync(request.Ret, request.UserId, cancellationToken);
+        if (!registered)
+            return new Error("Ret.Conflict", "This entry token is already registered.");
+
         return Result.Success();
     }
 

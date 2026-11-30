@@ -12,11 +12,16 @@ public class CardService : ICardService
 {
     private readonly ICardRepository _cardRepository;
     private readonly IUnitOfWork _unitOfWork;
+    private readonly IPaymentMethodRepository? _paymentMethodRepository;
 
-    public CardService(ICardRepository cardRepository, IUnitOfWork unitOfWork)
+    public CardService(
+        ICardRepository cardRepository,
+        IUnitOfWork unitOfWork,
+        IPaymentMethodRepository? paymentMethodRepository = null)
     {
         _cardRepository = cardRepository;
         _unitOfWork = unitOfWork;
+        _paymentMethodRepository = paymentMethodRepository;
     }
 
     public async Task<CardDto> AddCardAsync(Guid userId, AddCardRequest request)
@@ -52,11 +57,25 @@ public class CardService : ICardService
         var card = await _cardRepository.GetByIdAsync(cardId);
         if (card is null || card.UserId != userId) return false;
 
+        var originalToken = card.CardToken;
         bool wasDefault = card.IsDefault;
         card.IsActive = false;
         card.IsDefault = false;
         card.CardToken = $"del_{card.Id:N}";
         _cardRepository.Update(card);
+
+        if (_paymentMethodRepository is not null && !string.IsNullOrWhiteSpace(originalToken))
+        {
+            var twinMethod = await _paymentMethodRepository.GetByTokenAsync(originalToken);
+            if (twinMethod is not null && twinMethod.UserId == userId)
+            {
+                twinMethod.IsActive = false;
+                twinMethod.IsDefault = false;
+                twinMethod.PaymentToken = $"del_{twinMethod.Id:N}";
+                twinMethod.ProviderPaymentMethodId = null;
+                _paymentMethodRepository.Update(twinMethod);
+            }
+        }
 
         if (wasDefault)
         {

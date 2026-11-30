@@ -165,12 +165,12 @@ try
     {
         options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
 
-        // Global per-IP limiter: protects the whole API from abuse while exempting health probes.
+        // Global per-IP limiter: protects the whole API (including /health and /health/ready) while exempting /health/live.
         options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(context =>
         {
-            if (context.Request.Path.StartsWithSegments("/health", StringComparison.OrdinalIgnoreCase))
+            if (context.Request.Path.Equals("/health/live", StringComparison.OrdinalIgnoreCase))
             {
-                return RateLimitPartition.GetNoLimiter("health");
+                return RateLimitPartition.GetNoLimiter("health-live");
             }
 
             var ip = context.Connection.RemoteIpAddress?.ToString() ?? "unknown";

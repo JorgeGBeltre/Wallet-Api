@@ -20,13 +20,39 @@ namespace WalletApp.Infrastructure.Redis
 
         public RedisRetRegistry(IConnectionMultiplexer multiplexer) => _multiplexer = multiplexer;
 
-        public Task RegisterAsync(string ret, Guid userId, CancellationToken ct = default)
-            => _multiplexer.GetDatabase().StringSetAsync(KeyPrefix + ret, userId.ToString(), Ttl);
+        private const string RegisterIfUnownedOrSameOwnerScript = """
+            local current = redis.call('get', KEYS[1])
+            if (not current) or (current == ARGV[1]) then
+                redis.call('set', KEYS[1], ARGV[1], 'EX', tonumber(ARGV[2]))
+                return 1
+            end
+            return 0
+            """;
+
+        public async Task RegisterAsync(string ret, Guid userId, CancellationToken ct = default)
+            => await TryRegisterAsync(ret, userId, ct);
+
+        public async Task<bool> TryRegisterAsync(string ret, Guid userId, CancellationToken ct = default)
+        {
+            var res = (int)await _multiplexer.GetDatabase().ScriptEvaluateAsync(
+                RegisterIfUnownedOrSameOwnerScript,
+                new RedisKey[] { KeyPrefix + ret.ToUpperInvariant() },
+                new RedisValue[] { userId.ToString(), (int)Ttl.TotalSeconds });
+            return res == 1;
+        }
+
+        public async Task<Guid?> PeekAsync(string ret, CancellationToken ct = default)
+        {
+            var value = await _multiplexer.GetDatabase().StringGetAsync(KeyPrefix + ret.ToUpperInvariant());
+            if (value.IsNullOrEmpty)
+                return null;
+            return Guid.TryParse(value.ToString(), out var userId) ? userId : null;
+        }
 
         public async Task<Guid?> ResolveAndConsumeAsync(string ret, CancellationToken ct = default)
         {
             // GETDEL: atomic read-and-delete, so the token cannot be replayed.
-            var value = await _multiplexer.GetDatabase().StringGetDeleteAsync(KeyPrefix + ret);
+            var value = await _multiplexer.GetDatabase().StringGetDeleteAsync(KeyPrefix + ret.ToUpperInvariant());
             if (value.IsNullOrEmpty)
                 return null;
 

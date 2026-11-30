@@ -20,6 +20,7 @@ internal sealed class GoogleLoginCommandHandler : IRequestHandler<GoogleLoginCom
     private readonly IOtpService _otpService;
     private readonly IOtpNotificationService _otpNotificationService;
     private readonly IUnitOfWork _unitOfWork;
+    private readonly ISignupSessionRepository? _signupSessionRepository;
 
     public GoogleLoginCommandHandler(
         IGoogleTokenValidator googleTokenValidator,
@@ -30,7 +31,8 @@ internal sealed class GoogleLoginCommandHandler : IRequestHandler<GoogleLoginCom
         IArgon2Service argon2Service,
         IOtpService otpService,
         IOtpNotificationService otpNotificationService,
-        IUnitOfWork unitOfWork)
+        IUnitOfWork unitOfWork,
+        ISignupSessionRepository? signupSessionRepository = null)
     {
         _googleTokenValidator = googleTokenValidator;
         _userRepository = userRepository;
@@ -41,6 +43,7 @@ internal sealed class GoogleLoginCommandHandler : IRequestHandler<GoogleLoginCom
         _otpService = otpService;
         _otpNotificationService = otpNotificationService;
         _unitOfWork = unitOfWork;
+        _signupSessionRepository = signupSessionRepository;
     }
 
     public async Task<Result<AuthResponse>> Handle(GoogleLoginCommand request, CancellationToken cancellationToken)
@@ -81,13 +84,30 @@ internal sealed class GoogleLoginCommandHandler : IRequestHandler<GoogleLoginCom
             var code = await _otpService.GenerateOtpAsync(user.Id, OtpPurpose.AccountActivation, request.IpAddress);
             await _otpNotificationService.SendOtpAsync(
                 user.Email,
-                string.IsNullOrWhiteSpace(user.Phone) ? null : user.Phone,
+                user.PhoneVerified && !string.IsNullOrWhiteSpace(user.Phone) ? user.Phone : null,
                 code,
                 OtpPurpose.AccountActivation);
 
+            var newSessionToken = await CreateOnboardingSessionIfSupportedAsync(user.Id, request.IpAddress, cancellationToken);
+
             // Success with NO tokens: signals the client to show the email-confirmation (OTP) screen.
-            return new AuthResponse(true, null, null, user.Email, user.FullName, null, user.Id, user.KycStatus);
+            return new AuthResponse(
+                Success: true,
+                AccessToken: null,
+                RefreshToken: null,
+                Email: user.Email,
+                FullName: user.FullName,
+                ErrorMessage: null,
+                UserId: user.Id,
+                KycStatus: user.KycStatus,
+                AccountStatus: user.AccountStatus,
+                OnboardingRequired: true,
+                NextStep: "EmailVerification",
+                SignupSessionToken: newSessionToken);
         }
+
+        if (user.IsDeleted || user.AccountStatus is "DELETED" or "SUSPENDED")
+            return new Error("Auth.AccountInactive", "Account is deactivated or suspended.");
 
         if (user.IsLocked && user.LockedUntil.HasValue && user.LockedUntil.Value > DateTime.UtcNow)
             return new Error("Auth.AccountLocked", $"Account is locked until {user.LockedUntil.Value:u}.");
@@ -99,11 +119,24 @@ internal sealed class GoogleLoginCommandHandler : IRequestHandler<GoogleLoginCom
                 var resendCode = await _otpService.GenerateOtpAsync(user.Id, OtpPurpose.AccountActivation, request.IpAddress);
                 await _otpNotificationService.SendOtpAsync(
                     user.Email,
-                    string.IsNullOrWhiteSpace(user.Phone) ? null : user.Phone,
+                    user.PhoneVerified && !string.IsNullOrWhiteSpace(user.Phone) ? user.Phone : null,
                     resendCode,
                     OtpPurpose.AccountActivation);
+                var resendSessionToken = await CreateOnboardingSessionIfSupportedAsync(user.Id, request.IpAddress, cancellationToken);
                 await _unitOfWork.SaveChangesAsync(cancellationToken);
-                return new AuthResponse(true, null, null, user.Email, user.FullName, null, user.Id, user.KycStatus);
+                return new AuthResponse(
+                    Success: true,
+                    AccessToken: null,
+                    RefreshToken: null,
+                    Email: user.Email,
+                    FullName: user.FullName,
+                    ErrorMessage: null,
+                    UserId: user.Id,
+                    KycStatus: user.KycStatus,
+                    AccountStatus: user.AccountStatus,
+                    OnboardingRequired: true,
+                    NextStep: "EmailVerification",
+                    SignupSessionToken: resendSessionToken);
             }
 
             return new Error("Auth.AccountInactive", "Account is deactivated or pending activation.");
@@ -153,5 +186,28 @@ internal sealed class GoogleLoginCommandHandler : IRequestHandler<GoogleLoginCom
         await _unitOfWork.SaveChangesAsync(cancellationToken);
 
         return new AuthResponse(true, accessToken, refreshToken, user.Email, user.FullName, null, user.Id, user.KycStatus);
+    }
+
+    private async Task<string?> CreateOnboardingSessionIfSupportedAsync(
+        Guid userId,
+        string? ipAddress,
+        CancellationToken cancellationToken)
+    {
+        if (_signupSessionRepository is null)
+            return null;
+
+        var sessionToken = Guid.NewGuid().ToString("N");
+        var onboardingSession = new SignupSession
+        {
+            UserId = userId,
+            SessionToken = sessionToken,
+            Step = "EmailVerification",
+            ExpiresAt = DateTime.UtcNow.AddHours(2),
+            IpAddress = ipAddress
+        };
+
+        await _signupSessionRepository.AddAsync(onboardingSession);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+        return sessionToken;
     }
 }

@@ -31,10 +31,15 @@ public sealed class WebhookSignatureValidator : IWebhookSignatureValidator
         }
 
         var secret = _configuration[$"Webhooks:{provider}:Secret"];
-        if (string.IsNullOrWhiteSpace(secret))
+        if (string.IsNullOrWhiteSpace(secret) ||
+            secret.Trim().Length < 16 ||
+            secret.StartsWith("CHANGE_ME", StringComparison.OrdinalIgnoreCase) ||
+            secret.Contains("your_", StringComparison.OrdinalIgnoreCase) ||
+            secret.Contains("placeholder", StringComparison.OrdinalIgnoreCase) ||
+            secret.Contains("default", StringComparison.OrdinalIgnoreCase))
         {
-            // Fail closed: a missing secret must never be treated as a valid signature.
-            _logger.LogError("Webhook secret for provider {Provider} is not configured", provider);
+            // Fail closed: a missing or placeholder secret must never be treated as a valid signature.
+            _logger.LogError("Webhook secret for provider {Provider} is unconfigured or uses a placeholder value", provider);
             return false;
         }
 

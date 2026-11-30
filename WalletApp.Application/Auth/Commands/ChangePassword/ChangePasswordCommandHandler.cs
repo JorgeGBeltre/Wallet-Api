@@ -41,8 +41,8 @@ internal sealed class ChangePasswordCommandHandler : IRequestHandler<ChangePassw
         if (user is null)
             return new Error("User.NotFound", "User not found.");
 
-        if (user.PasswordHash is null || user.PasswordSalt is null)
-            return new Error("Auth.ExternalAccount", "This account was created with external authentication (e.g., Google).");
+        if (string.IsNullOrWhiteSpace(user.PasswordHash) || user.PasswordSalt is not { Length: > 0 })
+            return new Error("Auth.ExternalAccount", "This account was created with external authentication (e.g., Google or Phone).");
 
         bool isValid = _argon2Service.VerifyPassword(request.CurrentPassword, user.PasswordHash, user.PasswordSalt);
         if (!isValid)

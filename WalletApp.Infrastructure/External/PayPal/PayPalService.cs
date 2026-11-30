@@ -25,6 +25,7 @@ namespace WalletApp.Infrastructure.External.PayPal
         private readonly string _clientSecret;
         private readonly string _baseUrl;
         private readonly string _webhookId;
+        private readonly string[] _allowedOrigins;
 
         public PayPalService(HttpClient httpClient, IConfiguration config, IMemoryCache cache, ILogger<PayPalService> logger)
         {
@@ -34,10 +35,35 @@ namespace WalletApp.Infrastructure.External.PayPal
             _clientId = config["PayPal:ClientId"] ?? "";
             _clientSecret = config["PayPal:ClientSecret"] ?? "";
             _webhookId = config["PayPal:WebhookId"] ?? "";
+            _allowedOrigins = config.GetSection("AllowedOrigins").Get<string[]>() ?? new[] { "https://app.walletapp.com" };
             // Sandbox for testing, change to live for production:
             _baseUrl = config["PayPal:IsSandbox"] == "true"
                 ? "https://api-m.sandbox.paypal.com"
                 : "https://api-m.paypal.com";
+        }
+
+        private void ValidateCallbackUrl(string? rawUrl, string paramName)
+        {
+            if (string.IsNullOrWhiteSpace(rawUrl) || !Uri.TryCreate(rawUrl.Trim(), UriKind.Absolute, out var uri))
+                throw new ArgumentException($"{paramName} must be a valid absolute URI.", paramName);
+
+            if (string.Equals(uri.Scheme, "wandroid", StringComparison.OrdinalIgnoreCase) &&
+                string.Equals(uri.Host, "paypal", StringComparison.OrdinalIgnoreCase))
+            {
+                return;
+            }
+
+            if (string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase))
+            {
+                var origin = $"{uri.Scheme}://{uri.Authority}";
+                foreach (var allowed in _allowedOrigins)
+                {
+                    if (string.Equals(allowed.TrimEnd('/'), origin, StringComparison.OrdinalIgnoreCase))
+                        return;
+                }
+            }
+
+            throw new ArgumentException($"{paramName} uses an untrusted redirect origin.", paramName);
         }
 
         private async Task<string> GetAccessTokenAsync()
@@ -70,6 +96,16 @@ namespace WalletApp.Infrastructure.External.PayPal
 
         public async Task<PayPalOrderResponse> CreateOrderAsync(Guid userId, PayPalCreateOrderRequest request)
         {
+            if (request is null)
+                throw new ArgumentNullException(nameof(request));
+            if (request.Amount <= 0m || request.Amount > 100_000m)
+                throw new ArgumentException("PayPal order amount must be between 0.01 and 100,000.", nameof(request));
+            if (string.IsNullOrWhiteSpace(request.Currency))
+                throw new ArgumentException("Currency is required.", nameof(request));
+
+            ValidateCallbackUrl(request.ReturnUrl, nameof(request.ReturnUrl));
+            ValidateCallbackUrl(request.CancelUrl, nameof(request.CancelUrl));
+
             var accessToken = await GetAccessTokenAsync();
 
             var payload = new
@@ -135,9 +171,13 @@ namespace WalletApp.Infrastructure.External.PayPal
 
         public async Task<PayPalCaptureResponse> CaptureOrderAsync(PayPalCaptureRequest request)
         {
-            var accessToken = await GetAccessTokenAsync();
+            if (request is null || string.IsNullOrWhiteSpace(request.OrderId))
+                throw new ArgumentException("OrderId is required.", nameof(request));
 
-            var httpRequest = new HttpRequestMessage(HttpMethod.Post, $"{_baseUrl}/v2/checkout/orders/{request.OrderId}/capture");
+            var accessToken = await GetAccessTokenAsync();
+            var safeOrderId = Uri.EscapeDataString(request.OrderId.Trim());
+
+            var httpRequest = new HttpRequestMessage(HttpMethod.Post, $"{_baseUrl}/v2/checkout/orders/{safeOrderId}/capture");
             httpRequest.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
             // Idempotency key derived from the order id: a retried capture (resilience handler
             // or a double client tap) returns the original capture instead of charging twice.
@@ -349,7 +389,7 @@ namespace WalletApp.Infrastructure.External.PayPal
 
                 return string.Equals(status, "SUCCESS", StringComparison.Ordinal);
             }
-            catch (JsonException ex)
+            catch (Exception ex) when (ex is JsonException or ArgumentException)
             {
                 _logger.LogWarning(ex, "PayPal webhook rejected: malformed event body.");
                 return false;

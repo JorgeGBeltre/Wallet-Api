@@ -44,11 +44,16 @@ public sealed class OtpNotificationService : IOtpNotificationService
 {
     private readonly IEmailSender _emailSender;
     private readonly ISmsSender _smsSender;
+    private readonly ILogger<OtpNotificationService>? _logger;
 
-    public OtpNotificationService(IEmailSender emailSender, ISmsSender smsSender)
+    public OtpNotificationService(
+        IEmailSender emailSender,
+        ISmsSender smsSender,
+        ILogger<OtpNotificationService>? logger = null)
     {
         _emailSender = emailSender;
         _smsSender = smsSender;
+        _logger = logger;
     }
 
     public async Task SendOtpAsync(string? email, string? phone, string code, OtpPurpose purpose)
@@ -66,15 +71,44 @@ public sealed class OtpNotificationService : IOtpNotificationService
         var subject = "Your WalletApp verification code";
         var body = $"Your verification code to {reason} is {code}. It expires in 5 minutes.";
 
+        int attempted = 0;
+        int succeeded = 0;
+        Exception? lastException = null;
+
         if (!string.IsNullOrWhiteSpace(email) &&
             !email.EndsWith("@walletapp.internal", StringComparison.OrdinalIgnoreCase))
         {
-            await _emailSender.SendAsync(email, subject, body);
+            attempted++;
+            try
+            {
+                await _emailSender.SendAsync(email, subject, body);
+                succeeded++;
+            }
+            catch (Exception ex)
+            {
+                lastException = ex;
+                _logger?.LogWarning(ex, "Email OTP delivery failed for purpose {Purpose}", purpose);
+            }
         }
 
         if (!string.IsNullOrWhiteSpace(phone))
         {
-            await _smsSender.SendAsync(phone, $"WalletApp code: {code} (valid 5 min)");
+            attempted++;
+            try
+            {
+                await _smsSender.SendAsync(phone, $"WalletApp code: {code} (valid 5 min)");
+                succeeded++;
+            }
+            catch (Exception ex)
+            {
+                lastException = ex;
+                _logger?.LogWarning(ex, "SMS OTP delivery failed for purpose {Purpose}", purpose);
+            }
+        }
+
+        if (attempted > 0 && succeeded == 0 && lastException is not null)
+        {
+            throw lastException;
         }
     }
 }

@@ -21,17 +21,20 @@ public sealed class KycController : ControllerBase
     private readonly IWebhookSignatureValidator _signatureValidator;
     private readonly IKycService _kycService;
     private readonly ILogger<KycController> _logger;
+    private readonly IConfiguration? _configuration;
 
     public KycController(
         ISender sender,
         IWebhookSignatureValidator signatureValidator,
         IKycService kycService,
-        ILogger<KycController> logger)
+        ILogger<KycController> logger,
+        IConfiguration? configuration = null)
     {
         _sender = sender;
         _signatureValidator = signatureValidator;
         _kycService = kycService;
         _logger = logger;
+        _configuration = configuration;
     }
 
     private Guid CurrentUserId => Guid.Parse(User.FindFirstValue("sub")!);
@@ -67,6 +70,9 @@ public sealed class KycController : ControllerBase
     [AllowAnonymous]
     public async Task<IActionResult> Webhook(CancellationToken ct)
     {
+        if (string.Equals(_configuration?["Kyc:Provider"], "manual", StringComparison.OrdinalIgnoreCase))
+            return Unauthorized(new { Message = "External KYC webhooks are disabled when Kyc:Provider is manual." });
+
         var rawBody = await Request.ReadRawBodyAsync();
         var signature = Request.Headers["X-Kyc-Signature"].ToString();
 

@@ -64,6 +64,7 @@ public class AdminService : IAdminService
         {
             var durationMinutes = request.LockDurationMinutes > 0 ? request.LockDurationMinutes : 60;
             user.LockedUntil = DateTime.UtcNow.AddMinutes(durationMinutes);
+            user.FailedLoginAttempts = 0;
 
             if (_sessionRepository is not null)
             {

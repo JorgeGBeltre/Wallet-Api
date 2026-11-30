@@ -38,23 +38,29 @@ internal sealed class ResolveRetCommandHandler
     public async Task<Result<ResolveRetResponse>> Handle(
         ResolveRetCommand request, CancellationToken cancellationToken)
     {
-        var recipientId = await _retRegistry.ResolveAndConsumeAsync(request.Ret, cancellationToken);
-        if (recipientId is null)
+        var peekedRecipientId = await _retRegistry.PeekAsync(request.Ret, cancellationToken);
+        if (peekedRecipientId is null)
             return new Error("Ret.NotFound", "This code has expired or is invalid. Ask the recipient to show a fresh QR.");
 
-        if (recipientId == request.RequesterId)
+        if (peekedRecipientId == request.RequesterId)
             return new Error("Ret.SelfTransfer", "You cannot send funds to yourself.");
 
-        var wallet = await FindMatchingWalletAsync(recipientId.Value, request.BlockchainNetwork);
+        var recipient = await _userRepository.GetByIdAsync(peekedRecipientId.Value);
+        if (recipient is null || !recipient.IsActive || recipient.IsDeleted)
+            return new Error("Ret.RecipientUnavailable", "The recipient account is not active.");
+
+        var wallet = await FindMatchingWalletAsync(peekedRecipientId.Value, request.BlockchainNetwork);
         if (wallet is null)
             return new Error("Ret.NoWalletForNetwork", $"The recipient has no {request.BlockchainNetwork} wallet.");
 
-        var recipient = await _userRepository.GetByIdAsync(recipientId.Value);
+        var consumedId = await _retRegistry.ResolveAndConsumeAsync(request.Ret, cancellationToken);
+        if (consumedId != peekedRecipientId)
+            return new Error("Ret.NotFound", "This code has already been used or expired. Ask the recipient to show a fresh QR.");
 
         return new ResolveRetResponse(
             wallet.PublicAddress,
             wallet.BlockchainNetwork,
-            recipient?.FullName ?? "WalletApp user");
+            recipient.FullName ?? "WalletApp user");
     }
 
     private async Task<Wallet?> FindMatchingWalletAsync(Guid userId, string requestedNetwork)

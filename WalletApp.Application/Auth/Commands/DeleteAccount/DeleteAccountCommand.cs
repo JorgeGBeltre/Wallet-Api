@@ -38,7 +38,7 @@ public sealed class RequestAccountDeletionOtpCommandHandler : IRequestHandler<Re
         var emailTarget = !string.IsNullOrWhiteSpace(user.Email) && !user.Email.EndsWith("@walletapp.internal", StringComparison.OrdinalIgnoreCase)
             ? user.Email
             : null;
-        var phoneTarget = !string.IsNullOrWhiteSpace(user.Phone) ? user.Phone : null;
+        var phoneTarget = user.PhoneVerified && !string.IsNullOrWhiteSpace(user.Phone) ? user.Phone : null;
 
         await _otpNotificationService.SendOtpAsync(emailTarget, phoneTarget, otp, OtpPurpose.AccountDeletion);
         return Result.Success();

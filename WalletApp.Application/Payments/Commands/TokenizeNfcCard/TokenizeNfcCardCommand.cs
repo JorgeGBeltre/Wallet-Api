@@ -76,6 +76,13 @@ public sealed class TokenizeNfcCardCommandHandler : IRequestHandler<TokenizeNfcC
             return Result.Failure<TokenizeNfcCardResponse>(new Error("Tokenization.Failed", tokenResult.ErrorMessage ?? "Card tokenization failed."));
         }
 
+        var existingMethod = await _paymentMethodRepository.GetByTokenAsync(tokenResult.PaymentToken);
+        var existingCard = await _cardRepository.GetByTokenAsync(tokenResult.PaymentToken);
+        if (existingMethod is not null || existingCard is not null)
+        {
+            return Result.Failure<TokenizeNfcCardResponse>(new Error("Card.AlreadyExists", "This payment method token is already registered."));
+        }
+
         // Store payment method entity (PCI-DSS: Only non-sensitive token, brand, last4, exp)
         var paymentMethod = new PaymentMethod
         {

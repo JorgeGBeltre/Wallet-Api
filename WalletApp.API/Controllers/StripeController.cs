@@ -110,22 +110,34 @@ namespace WalletApp.API.Controllers
                     break;
 
                 case StripeLedgerAction.Debit:
-                    // Debit user's balance on refund/reversal.
+                    // Debit user's balance on refund/reversal. Resolve UserId from the tracked Payment order
+                    // when Stripe's Charge object does not inherit PaymentIntent.Metadata["UserId"].
+                    var refundUserId = evResult.UserId;
+                    if (refundUserId == Guid.Empty && !string.IsNullOrWhiteSpace(evResult.PaymentIntentId))
+                    {
+                        var trackedOrder = await _paymentService.GetByOrderIdAsync(evResult.PaymentIntentId);
+                        if (trackedOrder is not null)
+                            refundUserId = trackedOrder.UserId;
+                    }
+
+                    if (refundUserId == Guid.Empty || evResult.Amount <= 0m)
+                        break;
+
                     var debited = await _ledgerService.DebitAsync(
-                        evResult.UserId, evResult.Currency, evResult.Amount,
+                        refundUserId, evResult.Currency, evResult.Amount,
                         "STRIPE_REFUND", evResult.Reference, "Stripe refund");
                     if (!debited)
                     {
                         _logger?.LogCritical(
                             "Stripe refund debit could not be applied (insufficient balance or duplicate) for User {UserId}, Ref {Ref}, Amount {Amount} {Currency}",
-                            evResult.UserId, evResult.Reference, evResult.Amount, evResult.Currency);
+                            refundUserId, evResult.Reference, evResult.Amount, evResult.Currency);
                         var auditRepo = _auditLogRepository ?? HttpContext?.RequestServices?.GetService<WalletApp.Domain.Interfaces.IAuditLogRepository>();
                         var uow = _unitOfWork ?? HttpContext?.RequestServices?.GetService<WalletApp.Domain.Interfaces.IUnitOfWork>();
                         if (auditRepo is not null && uow is not null)
                         {
                             await auditRepo.AddAsync(new WalletApp.Domain.Entities.AuditLog
                             {
-                                UserId = evResult.UserId,
+                                UserId = refundUserId,
                                 Action = "STRIPE_REFUND_DEBIT_UNAPPLIED",
                                 ResourceType = "Ledger",
                                 ResourceId = evResult.Reference,

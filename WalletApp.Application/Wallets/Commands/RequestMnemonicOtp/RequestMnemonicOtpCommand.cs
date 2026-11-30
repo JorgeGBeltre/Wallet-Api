@@ -37,8 +37,9 @@ internal sealed class RequestMnemonicOtpCommandHandler
         if (user is null)
             return new Error("User.NotFound", "User not found.");
 
+        var verifiedPhone = user.PhoneVerified && !string.IsNullOrWhiteSpace(user.Phone) ? user.Phone : null;
         var otp = await _otpService.GenerateOtpAsync(user.Id, OtpPurpose.MnemonicExport);
-        await _otpNotificationService.SendOtpAsync(user.Email, user.Phone, otp, OtpPurpose.MnemonicExport);
+        await _otpNotificationService.SendOtpAsync(user.Email, verifiedPhone, otp, OtpPurpose.MnemonicExport);
 
         return Result.Success();
     }
