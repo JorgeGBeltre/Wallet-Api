@@ -1,0 +1,93 @@
+name: Financial, blockchain, or compliance behavior
+description: Report a discrepancy involving ledger accounting, crypto transactions, payment webhooks, or KYC/AML/fiscal rules.
+title: "[Financial/Compliance]: "
+labels:
+  - financial-integrity
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Provide an official protocol, provider, or regulatory reference when available. Use only synthetic sandbox/testnet examples.
+        Never publish real private keys, mnemonics, live transaction secrets, card numbers, or user/KYC records.
+        **If this issue allows unauthorized fund access, double-spending, or authentication bypass, stop and report it privately per `SECURITY.md` instead.**
+  - type: dropdown
+    id: domain_area
+    attributes:
+      label: Affected financial or compliance domain
+      options:
+        - Internal ledger credit/debit or balance precision
+        - Ethereum / ERC-20 (USDC) transaction or gas/confirmation
+        - Bitcoin (BIP-84 SegWit) UTXO, fee rate, or confirmation
+        - Solana / SPL (USDC) transaction, ATA, or confirmation
+        - Safetix rotating RET resolution
+        - Stripe PaymentIntent or refund webhook
+        - PayPal order capture or refund/reversal webhook
+        - Swapped on-ramp widget or settlement webhook
+        - MonCash remittance payout, FX rate, or settlement webhook
+        - KYC/AML velocity, tier limits, or fiscal/NCF rules
+        - Other
+    validations:
+      required: true
+  - type: input
+    id: project_version
+    attributes:
+      label: Project version or commit SHA
+    validations:
+      required: true
+  - type: dropdown
+    id: network_mode
+    attributes:
+      label: Network or provider environment
+      options:
+        - Testnet / Devnet / Sandbox
+        - Local unit or integration test
+        - Mainnet / Live configuration (synthetic description only)
+        - Not applicable
+    validations:
+      required: true
+  - type: input
+    id: endpoint_or_handler
+    attributes:
+      label: Affected `/api/v1/*` endpoint, command handler, or background worker
+  - type: textarea
+    id: official_reference
+    attributes:
+      label: Official protocol, gateway, or compliance reference
+      description: Specification, API webhook event documentation, token standard, or rule reference.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected financial, on-chain, or compliance behavior
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual project behavior
+    validations:
+      required: true
+  - type: textarea
+    id: synthetic_example
+    attributes:
+      label: Synthetic payload, webhook JSON, or calculation example
+      description: Use fictional IDs, sandbox/testnet hashes, and synthetic amounts only.
+      render: json
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Reproduction steps
+    validations:
+      required: true
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Data and security confirmation
+      options:
+        - label: This is not an exploitable security vulnerability (vulnerabilities are reported privately via SECURITY.md).
+          required: true
+        - label: All payloads, addresses, and identifiers are synthetic or from sandbox/testnet.
+          required: true
+        - label: No private keys, mnemonics, API keys, webhook secrets, card data, or personal/KYC data are included.
+          required: true

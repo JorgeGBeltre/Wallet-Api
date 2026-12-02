@@ -1,0 +1,88 @@
+name: Bug report
+description: Report a reproducible defect in WalletApp API, integrations, or persistence.
+title: "[Bug]: "
+labels:
+  - bug
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Search existing issues before submitting.
+        Do not include `.env` secrets, private keys, mnemonic phrases, passwords, JWTs, webhook secrets, raw card data, or real user/KYC information.
+  - type: dropdown
+    id: component
+    attributes:
+      label: Affected component
+      options:
+        - Authentication, onboarding, 2FA, or OTP
+        - Multi-chain wallets or crypto transfers (ETH / BTC / SOL / USDC)
+        - Safetix rotating RET transfers
+        - Fiat ledger, Stripe, PayPal, or Swapped integration
+        - Remittances (MonCash)
+        - Cards or contactless NFC/EMV tokenization
+        - KYC/AML or Admin RBAC
+        - Database (EF Core / PostgreSQL) or Redis
+        - Docker, CI/CD, or configuration
+        - Documentation
+        - Other
+    validations:
+      required: true
+  - type: input
+    id: project_version
+    attributes:
+      label: Project version
+      description: Release tag, branch, or commit SHA.
+    validations:
+      required: true
+  - type: input
+    id: dotnet_version
+    attributes:
+      label: .NET SDK / Runtime version
+      placeholder: e.g. 10.0.x
+  - type: input
+    id: environment
+    attributes:
+      label: Operating system and infrastructure
+      placeholder: e.g. Ubuntu 24.04 / Docker Compose, PostgreSQL 17, Redis 7
+  - type: textarea
+    id: summary
+    attributes:
+      label: Problem summary
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Steps to reproduce using synthetic data
+      placeholder: Endpoint, HTTP method, synthetic request payload, and configuration flags.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behavior
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Relevant logs or HTTP responses
+      description: Redact credentials, tokens, private keys, card identifiers, and personal data.
+      render: text
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Safety checks
+      options:
+        - label: I searched existing issues.
+          required: true
+        - label: I used synthetic or sandbox/testnet data only.
+          required: true
+        - label: I removed secrets, private keys, tokens, card numbers, and personal data.
+          required: true

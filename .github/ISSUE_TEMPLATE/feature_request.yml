@@ -1,0 +1,66 @@
+name: Feature request
+description: Propose an enhancement to WalletApp API, integrations, or developer tooling.
+title: "[Feature]: "
+labels:
+  - enhancement
+body:
+  - type: markdown
+    attributes:
+      value: |
+        For substantial architectural or API contract changes, consider opening a discussion first.
+        Do not include confidential user, payment, KYC, or credential information.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or use case
+      description: What limitation or product/developer need would this address?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Project area
+      multiple: true
+      options:
+        - Authentication, onboarding, or 2FA
+        - Blockchain networks or token support (ETH / BTC / SOL / USDC)
+        - Safetix P2P / RET transfers
+        - Fiat gateways (Stripe / PayPal / Swapped / MonCash)
+        - Cards or NFC/EMV tokenization
+        - Ledger, fees, or multi-currency accounting
+        - KYC/AML or compliance controls
+        - Security, rate limiting, or observability
+        - Docker, CI/CD, or developer experience
+        - Documentation
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: technical_reference
+    attributes:
+      label: Protocol, provider, or specification reference
+      description: If applicable, link official EIP/BIP/SPL docs, payment gateway API docs, or compliance specifications.
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+  - type: textarea
+    id: compatibility
+    attributes:
+      label: Compatibility and impact
+      description: Could this affect `/api/v1/*` mobile contracts, EF Core schema migrations, ledger balances, or `.env` configuration?
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Safety checks
+      options:
+        - label: I searched existing issues and discussions.
+          required: true
+        - label: This request contains no secrets, private keys, or real user/financial data.
+          required: true
