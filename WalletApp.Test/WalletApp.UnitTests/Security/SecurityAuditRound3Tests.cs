@@ -236,8 +236,8 @@ public sealed class SecurityAuditRound3Tests
         var config = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?>
             {
-                ["Swapped:ApiKey"] = "pk_live_real_key_123456",
-                ["Swapped:SecretKey"] = "sk_live_real_secret_123456",
+                ["Swapped:ApiKey"] = "swapped_cfg_pub_123456",
+                ["Swapped:SecretKey"] = "swapped_cfg_sec_123456",
                 ["Swapped:WidgetBaseUrl"] = "https://widget.swapped.com",
                 ["AllowedOrigins:0"] = "https://app.walletapp.com"
             })
@@ -271,7 +271,7 @@ public sealed class SecurityAuditRound3Tests
           "order_amount_usd": 50.00
         }
         """;
-        using var hmac = new System.Security.Cryptography.HMACSHA256(Encoding.UTF8.GetBytes("sk_live_real_secret_123456"));
+        using var hmac = new System.Security.Cryptography.HMACSHA256(Encoding.UTF8.GetBytes("swapped_cfg_sec_123456"));
         var sig = Convert.ToBase64String(hmac.ComputeHash(Encoding.UTF8.GetBytes(broadcastJson)));
 
         var webhookRes = await sut.ProcessWebhookAsync(broadcastJson, sig);

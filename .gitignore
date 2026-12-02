@@ -1,7 +1,15 @@
-# Secrets — never commit real credentials
+# Secrets & cryptographic keys — never commit real credentials
 .env
 .env.local
 .env.*.local
+*.pem
+*.key
+*.p12
+*.pfx
+**/keys/
+CREDENTIALS.md
+docs/
+/docs/
 
 # .NET build output
 [Bb]in/
